@@ -1,0 +1,35 @@
+{
+  "name": "sjk-makespace-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "",
+  "keywords": [
+    "discord"
+  ],
+  "homepage": "https://github.com/terokorp/sjk-makespace-bot#readme",
+  "bugs": {
+    "url": "https://github.com/terokorp/sjk-makespace-bot/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/terokorp/sjk-makespace-bot.git"
+  },
+  "license": "ISC",
+  "author": "Tero Korpela",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "typescript": "^7.0.2"
+  }
+}
