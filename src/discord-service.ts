@@ -140,7 +140,7 @@ export class DiscordService {
 
     const group = interaction.options.getSubcommandGroup(true);
     const subcommand = interaction.options.getSubcommand(true);
-    const guildId = interaction.guildId;
+    const guildId = interaction.guild.id;
     const settings = this.stateStore.getGuildSettings(guildId);
 
     if (group === "access") {
@@ -148,7 +148,7 @@ export class DiscordService {
         await interaction.editReply("Only server admins and the bot developer can grant or revoke access roles.");
         return;
       }
-      await this.handleAccessCommand(interaction, settings, subcommand);
+      await this.handleAccessCommand(interaction, settings, subcommand, guildId);
       return;
     }
 
@@ -158,7 +158,7 @@ export class DiscordService {
     }
 
     if (group === "channel") {
-      await this.handleChannelCommand(interaction, settings, subcommand);
+      await this.handleChannelCommand(interaction, settings, subcommand, guildId);
     } else if (group === "status" && subcommand === "show") {
       await interaction.editReply(this.renderStatusSummary());
     }
@@ -168,9 +168,10 @@ export class DiscordService {
     interaction: ChatInputCommandInteraction,
     settings: GuildSettings,
     subcommand: string,
+    guildId: string,
   ): Promise<void> {
     const role = interaction.options.getRole("role", true);
-    if (role.id === interaction.guildId) {
+    if (role.id === guildId) {
       await interaction.editReply("The @everyone role cannot be granted hacklab access.");
       return;
     }
@@ -178,11 +179,11 @@ export class DiscordService {
     const roleIds = new Set(settings.allowedRoleIds);
     if (subcommand === "grant") {
       roleIds.add(role.id);
-      this.stateStore.saveGuildSettings(interaction.guildId, { ...settings, allowedRoleIds: [...roleIds] });
+      this.stateStore.saveGuildSettings(guildId, { ...settings, allowedRoleIds: [...roleIds] });
       await interaction.editReply(`Granted hacklab command access to ${role}.`);
     } else {
       roleIds.delete(role.id);
-      this.stateStore.saveGuildSettings(interaction.guildId, { ...settings, allowedRoleIds: [...roleIds] });
+      this.stateStore.saveGuildSettings(guildId, { ...settings, allowedRoleIds: [...roleIds] });
       await interaction.editReply(`Revoked hacklab command access from ${role}.`);
     }
   }
@@ -191,21 +192,27 @@ export class DiscordService {
     interaction: ChatInputCommandInteraction,
     settings: GuildSettings,
     subcommand: string,
+    guildId: string,
   ): Promise<void> {
     if (subcommand === "clear") {
-      await this.deleteGuildMessage(interaction.guildId, settings);
-      this.stateStore.saveGuildSettings(interaction.guildId, {
+      await this.deleteGuildMessage(guildId, settings);
+      this.stateStore.saveGuildSettings(guildId, {
         ...settings,
         channelId: null,
         messageId: null,
       });
-      this.guildMessages.delete(interaction.guildId);
+      this.guildMessages.delete(guildId);
       await interaction.editReply("The hacklab status message is disabled for this server.");
       return;
     }
 
-    const selectedChannel = interaction.options.getChannel("channel", true);
-    const guild = interaction.guild;
+    const selectedChannelOption = interaction.options.getChannel("channel", true);
+    const guild = interaction.guild!;
+    const selectedChannel = await guild.channels.fetch(selectedChannelOption.id);
+    if (!selectedChannel || !(selectedChannel instanceof BaseGuildTextChannel)) {
+      await interaction.editReply("Choose a server text channel.");
+      return;
+    }
     const botMember = await guild.members.fetchMe();
     const requiredPermissions = [
       PermissionFlagsBits.ViewChannel,
@@ -217,14 +224,14 @@ export class DiscordService {
       return;
     }
 
-    await this.deleteGuildMessage(interaction.guildId, settings);
-    this.stateStore.saveGuildSettings(interaction.guildId, {
+    await this.deleteGuildMessage(guildId, settings);
+    this.stateStore.saveGuildSettings(guildId, {
       ...settings,
       channelId: selectedChannel.id,
       messageId: null,
     });
-    this.guildMessages.delete(interaction.guildId);
-    await this.updateGuildMessage(interaction.guildId);
+    this.guildMessages.delete(guildId);
+    await this.updateGuildMessage(guildId);
     await interaction.editReply(`Hacklab status messages will be posted in <#${selectedChannel.id}>.`);
   }
 
