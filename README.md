@@ -1,0 +1,199 @@
+# SJK Makespace Discord Bot
+
+This project contains the Discord and MQTT side of a small system that reports
+whether someone is in the SJK Hacklab. The system has two parts:
+
+1. An ESP8266 reads a physical switch and publishes its state to MQTT.
+2. This Discord bot subscribes to that MQTT state, shows occupancy and elapsed
+   time in its profile, sends an LED color response, and can post status in
+   each configured Discord server.
+
+## Current project state
+
+The bot connects to Discord and the MQTT broker, tracks the retained D6 state,
+responds to state messages with a non-retained LED color command, and can manage
+an occupancy message in each configured server. Its profile shows occupancy
+and the elapsed time while occupied.
+
+The ESP8266 firmware is maintained separately in
+[`../HacklabButtons/HacklabButtons.ino`](../HacklabButtons/HacklabButtons.ino).
+
+## Code structure
+
+In TypeScript, each source file is a **module**. Modules can export classes and
+types for other files to import. The Discord and MQTT integrations are kept in
+separate service classes, while `index.ts` coordinates the application:
+
+| File | Responsibility |
+| --- | --- |
+| `src/index.ts` | Core flow: tracks D6, starts the services, runs the timer, and sends LED responses |
+| `src/discord-service.ts` | Discord profile, per-server status messages, and restricted slash commands |
+| `src/mqtt-service.ts` | MQTT connection, subscriptions, and LED response publishing |
+| `src/state-store.ts` | Persists occupancy timer, per-server channels/messages, and access roles |
+| `src/config.ts` | Loads and validates environment configuration |
+| `src/types.ts` | Shared occupancy and device status types |
+
+## System behavior
+
+- D6 is the occupancy switch. The firmware uses `INPUT_PULLUP`: a switch
+  connecting D6 to GND reports `ON` (someone is in the hacklab); an open switch
+  reports `OFF` (no one is detected).
+- The ESP8266 publishes retained `ON` or `OFF` messages to
+  `<topic-prefix>/d6`.
+- The bot subscribes to that topic, updates its profile, and responds with an
+  LED color. Each server can configure its own status channel with slash commands.
+- D7 is published by the current sketch but has no planned bot behavior yet;
+  it can be ignored.
+
+The default topic prefix is `sjkhacklab/esp8266`, so the current firmware
+publishes:
+
+| Topic | Meaning |
+| --- | --- |
+| `sjkhacklab/esp8266/d6` | D6 occupancy state: retained `ON` or `OFF` |
+| `sjkhacklab/esp8266/d7` | D7 input state; currently unused by the plan |
+| `sjkhacklab/esp8266/status` | ESP MQTT connection status: retained `online` or `offline` |
+| `sjkhacklab/esp8266/led/status/set` | Bot response: set all three status LED colors together |
+| `sjkhacklab/esp8266/led/1/set` through `/led/3/set` | Set an individual LED color |
+
+The firmware defaults to the MQTT broker `mqtt.koodaa.net` on port `8883`
+using TLS. Broker credentials and the topic prefix can be changed through the
+serial setup commands below. Configure the bot with the same broker credentials
+and topic prefix. Each ESP8266 generates its MQTT client ID from its MAC
+address, so multiple boards can connect without sharing a client ID.
+
+### Discord status and timer
+
+The bot profile activity shows a configurable occupied label followed by the
+elapsed time (updated once per minute). When D6 is `OFF`, it shows a
+configurable empty label. If the ESP8266 is offline or its state is unknown,
+the bot switches to Discord's idle (Away) presence and shows an unavailable or
+waiting label. The timer start is saved to `data/occupancy.json` and persists
+across bot/container restarts.
+
+To invite the bot to a server, use the invite URL printed in its startup log or
+create an OAuth2 invite with the `bot` and `applications.commands` scopes. It
+needs View Channel, Send Messages, and Read Message History permissions.
+
+Use `/hacklab channel set` to select a text channel. The bot creates its own
+status message there, stores the message ID per server, and shows when the
+current occupied session started with Discord's relative timestamp (for
+example, “2 hours ago”). Discord renders that timestamp locally, so the channel
+message does not need a periodic timer edit. `/hacklab channel clear` disables
+the channel message. These settings are stored in the mounted `data` directory,
+so each server keeps its channel and message across restarts.
+
+When the lab changes from empty to occupied, the bot deletes the empty post and
+sends a fresh occupied post. To notify a Discord role, add its mention to
+`MESSAGE_OCCUPIED_TEXT`, for example `🟢 <@&123456789012345678> Hacklab is
+occupied`. Discord only sends the role notification when the role is mentionable
+or the bot has permission to mention it.
+
+Server admins (Administrator or Manage Server) and the configured developer
+account can use all commands. Admins or the developer grant a role with
+`/hacklab access grant`; members with that role can configure the channel and
+view `/hacklab status show`. Use `/hacklab access revoke` to remove role
+access. Only admins and the developer can grant or revoke roles. The developer
+ID defaults to `142658468342530048` and can be changed with
+`DISCORD_DEVELOPER_USER_ID`.
+
+Command access is checked by the bot. Unauthorized users receive an ephemeral
+denial even if the command appears in their slash-command picker.
+
+Set `DELETE_STATUS_MESSAGE_WHEN_EMPTY=true` to delete the channel message when
+the ESP is online and D6 reports `OFF`. The bot recreates the message when D6
+returns to `ON`. Keep the `./data` volume so the bot can remember the current
+message ID and occupancy timer after a restart.
+
+### WS2812D-F8 status indicator
+
+The firmware uses the first three LEDs in the eight-pixel WS2812D-F8 as
+remotely controlled indicators; the other five remain off. Connect the LED
+data-in pin to ESP8266 D5, and connect the LED ground and ESP8266 ground
+together. Install the `Adafruit NeoPixel` Arduino library in addition to
+`PubSubClient`.
+
+Publish a color to `<topic-prefix>/led/status/set` to set all three LEDs to
+the same color. To control them separately, publish to
+`<topic-prefix>/led/1/set`, `/led/2/set`, or `/led/3/set` (LEDs are numbered
+from 1). Three-digit HTML shorthand and six-digit RGB hex are accepted, with
+an optional leading `#`:
+
+| Payload | Color |
+| --- | --- |
+| `F00` or `#F00` | Red |
+| `0F0` | Green |
+| `00F` | Blue |
+| `FF8000` | Orange |
+
+The ESP subscribes to these topics after connecting to MQTT. The bot responds
+to D6 `ON` with the configurable occupied color (default green, `0F0`) and
+`OFF` with the empty color (default red, `F00`). It publishes without the MQTT
+retain flag: the LED clears whenever the debounced D6 switch state changes or
+the ESP detects a Wi-Fi/MQTT disconnect, and lights again after a fresh server
+response. Retained colors could replay an old response after reconnect. Invalid
+payloads are ignored and reported on the serial console.
+
+## ESP8266 setup
+
+Open the firmware sketch in the Arduino IDE with an ESP8266 board package
+installed. The sketch uses `ESP8266WiFi`, `WiFiClientSecureBearSSL`,
+`LittleFS`, and the `PubSubClient` and `Adafruit NeoPixel` libraries. Select
+the correct ESP8266 board and serial port, upload the sketch, then open Serial
+Monitor at **115200 baud** with a newline line ending.
+
+On startup, the board checks LittleFS for saved settings. If no Wi-Fi network
+is saved, serial setup stays open. If settings already exist, send `CONFIG`
+within the first 8 seconds after reset to enter setup mode. Enter one command
+per line:
+
+```text
+ADD WIFI MakerSpaceStation|your-wifi-password
+ADD WIFI Another Network|another-password
+SET MQTT HOST mqtt.koodaa.net
+SET MQTT PORT 8883
+SET MQTT USER upload
+SET MQTT PASSWORD your-mqtt-password
+SET TOPIC PREFIX sjkhacklab/esp8266
+SHOW
+SAVE
+START
+```
+
+`ADD WIFI <ssid>|<password>` adds a network; up to five can be saved. For an
+open Wi-Fi network, leave the password empty after the `|`. The ESP tries the
+saved networks in order, waiting up to 15 seconds for each, and repeats the
+list until it connects. Use `SHOW` to see the saved SSIDs and their list
+numbers; passwords are hidden. Remove a network with `REMOVE WIFI <number>`.
+
+`SAVE` writes the Wi-Fi and MQTT settings to LittleFS. `START` leaves setup and
+continues normal operation. Existing single-network settings are still read
+and are converted to the current settings format on the next save. The
+settings file is stored on the device and is not encrypted at rest.
+
+The ESP synchronizes its clock before connecting to the TLS MQTT broker so it
+can validate the server certificate. On successful MQTT connection it
+publishes the retained online status and current input states. The status
+topic has a retained `offline` last will for an unexpected disconnect.
+
+## Bot configuration and running
+
+Install dependencies and create a local environment file:
+
+```sh
+npm ci
+cp .env.example .env
+```
+
+Set `DISCORD_TOKEN`, `MQTT_USERNAME`, and `MQTT_PASSWORD` in `.env`. The MQTT
+URL and topic prefix default to the firmware's current settings. Presence text
+and LED colors can also be changed in `.env`. Keep `.env` private; it contains
+bot and broker credentials.
+
+Run locally with `npm run dev`, or build and start with `npm run build` and
+`npm start`. The Docker Compose service reads `.env` and mounts `./data` so the
+occupancy timer survives container restarts.
+
+Available scripts are `npm run dev`, `npm run build`, `npm start`, and
+`npm run watch`.
+

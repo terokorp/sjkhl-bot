@@ -1,0 +1,401 @@
+import {
+  ActivityType,
+  ApplicationIntegrationType,
+  BaseGuildTextChannel,
+  ChannelType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  InteractionContextType,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+  type ChatInputCommandInteraction,
+  type Message,
+} from "discord.js";
+import type { AppConfig } from "./config.js";
+import { StateStore } from "./state-store.js";
+import type { GuildSettings, StatusSnapshot } from "./types.js";
+
+type PresenceStatus = "online" | "idle";
+interface GuildMessageState {
+  channelId: string;
+  channel: BaseGuildTextChannel;
+  message: Message | null;
+  lastContent: string;
+}
+
+const hacklabCommand = new SlashCommandBuilder()
+  .setName("hacklab")
+  .setDescription("View and configure the hacklab status")
+  .setDefaultMemberPermissions(null)
+  .setContexts(InteractionContextType.Guild)
+  .setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
+  .addSubcommandGroup((group) => group
+    .setName("channel")
+    .setDescription("Configure the server status message")
+    .addSubcommand((subcommand) => subcommand
+      .setName("set")
+      .setDescription("Choose the channel for the hacklab status message")
+      .addChannelOption((option) => option
+        .setName("channel")
+        .setDescription("Text channel where the bot should post the status")
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(true)))
+    .addSubcommand((subcommand) => subcommand
+      .setName("clear")
+      .setDescription("Stop posting a status message in this server")))
+  .addSubcommandGroup((group) => group
+    .setName("access")
+    .setDescription("Grant or revoke a role's access to hacklab commands")
+    .addSubcommand((subcommand) => subcommand
+      .setName("grant")
+      .setDescription("Allow a role to use hacklab commands")
+      .addRoleOption((option) => option
+        .setName("role")
+        .setDescription("Role to grant access to")
+        .setRequired(true)))
+    .addSubcommand((subcommand) => subcommand
+      .setName("revoke")
+      .setDescription("Remove a role's hacklab command access")
+      .addRoleOption((option) => option
+        .setName("role")
+        .setDescription("Role to revoke access from")
+        .setRequired(true))))
+  .addSubcommandGroup((group) => group
+    .setName("status")
+    .setDescription("View the current hacklab state")
+    .addSubcommand((subcommand) => subcommand
+      .setName("show")
+      .setDescription("Show occupancy and how long it has been occupied")));
+
+export class DiscordService {
+  private readonly client = new Client({ intents: [GatewayIntentBits.Guilds] });
+  private status: StatusSnapshot = { occupancy: null, deviceStatus: null, occupancySince: null };
+  private readonly guildMessages = new Map<string, GuildMessageState>();
+  private readonly channelUpdates = new Map<string, Promise<void>>();
+  private ready = false;
+  private lastPresenceName = "";
+  private lastPresenceStatus: PresenceStatus | null = null;
+
+  constructor(
+    private readonly config: AppConfig,
+    private readonly stateStore: StateStore,
+  ) {
+    this.client.once(Events.ClientReady, (readyClient) => {
+      void this.onReady(readyClient.user.tag);
+    });
+    this.client.on(Events.InteractionCreate, (interaction) => {
+      if (interaction.isChatInputCommand() && interaction.commandName === "hacklab") {
+        void this.handleCommand(interaction);
+      }
+    });
+    this.client.on(Events.Error, (error) => console.error("Discord client error:", error));
+  }
+
+  start(): void {
+    void this.client.login(this.config.discordToken).catch((error: unknown) => {
+      console.error("Discord login failed:", error);
+    });
+  }
+
+  setStatus(status: StatusSnapshot): void {
+    this.status = status;
+    if (!this.ready) return;
+    this.updatePresence();
+    for (const guildId of this.stateStore.getConfiguredGuildIds()) this.queueGuildUpdate(guildId);
+  }
+
+  close(): void {
+    this.client.destroy();
+  }
+
+  private async onReady(username: string): Promise<void> {
+    console.info(`Discord bot logged in as ${username}`);
+    this.ready = true;
+
+    const invitePermissions = (
+      PermissionFlagsBits.ViewChannel |
+      PermissionFlagsBits.SendMessages |
+      PermissionFlagsBits.ReadMessageHistory
+    ).toString();
+    console.info(`Invite the bot: https://discord.com/oauth2/authorize?client_id=${this.client.application?.id}&scope=bot%20applications.commands&permissions=${invitePermissions}`);
+
+    try {
+      await this.client.application?.commands.set([hacklabCommand.toJSON()]);
+      console.info("Registered /hacklab commands");
+    } catch (error) {
+      console.error("Could not register /hacklab commands:", error);
+    }
+
+    this.updatePresence();
+    for (const guildId of this.stateStore.getConfiguredGuildIds()) this.queueGuildUpdate(guildId);
+  }
+
+  private async handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+    if (!interaction.inGuild() || !interaction.guild) {
+      await interaction.reply({ content: "Use this command in a server.", ephemeral: true });
+      return;
+    }
+    await interaction.deferReply({ ephemeral: true });
+
+    const group = interaction.options.getSubcommandGroup(true);
+    const subcommand = interaction.options.getSubcommand(true);
+    const guildId = interaction.guildId;
+    const settings = this.stateStore.getGuildSettings(guildId);
+
+    if (group === "access") {
+      if (!this.isDeveloper(interaction.user.id) && !this.isServerAdmin(interaction)) {
+        await interaction.editReply("Only server admins and the bot developer can grant or revoke access roles.");
+        return;
+      }
+      await this.handleAccessCommand(interaction, settings, subcommand);
+      return;
+    }
+
+    if (!(await this.hasOperationalAccess(interaction, settings))) {
+      await interaction.editReply("This command is limited to server admins, access-granted roles, and the bot developer.");
+      return;
+    }
+
+    if (group === "channel") {
+      await this.handleChannelCommand(interaction, settings, subcommand);
+    } else if (group === "status" && subcommand === "show") {
+      await interaction.editReply(this.renderStatusSummary());
+    }
+  }
+
+  private async handleAccessCommand(
+    interaction: ChatInputCommandInteraction,
+    settings: GuildSettings,
+    subcommand: string,
+  ): Promise<void> {
+    const role = interaction.options.getRole("role", true);
+    if (role.id === interaction.guildId) {
+      await interaction.editReply("The @everyone role cannot be granted hacklab access.");
+      return;
+    }
+
+    const roleIds = new Set(settings.allowedRoleIds);
+    if (subcommand === "grant") {
+      roleIds.add(role.id);
+      this.stateStore.saveGuildSettings(interaction.guildId, { ...settings, allowedRoleIds: [...roleIds] });
+      await interaction.editReply(`Granted hacklab command access to ${role}.`);
+    } else {
+      roleIds.delete(role.id);
+      this.stateStore.saveGuildSettings(interaction.guildId, { ...settings, allowedRoleIds: [...roleIds] });
+      await interaction.editReply(`Revoked hacklab command access from ${role}.`);
+    }
+  }
+
+  private async handleChannelCommand(
+    interaction: ChatInputCommandInteraction,
+    settings: GuildSettings,
+    subcommand: string,
+  ): Promise<void> {
+    if (subcommand === "clear") {
+      await this.deleteGuildMessage(interaction.guildId, settings);
+      this.stateStore.saveGuildSettings(interaction.guildId, {
+        ...settings,
+        channelId: null,
+        messageId: null,
+      });
+      this.guildMessages.delete(interaction.guildId);
+      await interaction.editReply("The hacklab status message is disabled for this server.");
+      return;
+    }
+
+    const selectedChannel = interaction.options.getChannel("channel", true);
+    const guild = interaction.guild;
+    const botMember = await guild.members.fetchMe();
+    const requiredPermissions = [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+    ];
+    if (!selectedChannel.permissionsFor(botMember)?.has(requiredPermissions)) {
+      await interaction.editReply("I need View Channel, Send Messages, and Read Message History permissions there.");
+      return;
+    }
+
+    await this.deleteGuildMessage(interaction.guildId, settings);
+    this.stateStore.saveGuildSettings(interaction.guildId, {
+      ...settings,
+      channelId: selectedChannel.id,
+      messageId: null,
+    });
+    this.guildMessages.delete(interaction.guildId);
+    await this.updateGuildMessage(interaction.guildId);
+    await interaction.editReply(`Hacklab status messages will be posted in <#${selectedChannel.id}>.`);
+  }
+
+  private isDeveloper(userId: string): boolean {
+    return userId === this.config.developerUserId;
+  }
+
+  private isServerAdmin(interaction: ChatInputCommandInteraction): boolean {
+    return Boolean(
+      interaction.memberPermissions?.has(PermissionFlagsBits.Administrator) ||
+      interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild),
+    );
+  }
+
+  private async hasOperationalAccess(
+    interaction: ChatInputCommandInteraction,
+    settings: GuildSettings,
+  ): Promise<boolean> {
+    if (this.isDeveloper(interaction.user.id) || this.isServerAdmin(interaction)) return true;
+    if (!settings.allowedRoleIds.length || !interaction.guild) return false;
+    try {
+      const member = await interaction.guild.members.fetch(interaction.user.id);
+      return settings.allowedRoleIds.some((roleId) => member.roles.cache.has(roleId));
+    } catch (error) {
+      console.error("Could not verify member roles:", error);
+      return false;
+    }
+  }
+
+  private renderStatusSummary(): string {
+    if (this.status.deviceStatus !== "online") return "The ESP8266 is offline; hacklab occupancy is unavailable.";
+    if (this.status.occupancy === "ON") {
+      const elapsed = this.status.occupancySince === null ? "just now" : this.formatElapsed(this.status.occupancySince);
+      return `The hacklab is occupied. Current session: ${elapsed}.`;
+    }
+    if (this.status.occupancy === "OFF") return "The hacklab is empty.";
+    return "The ESP8266 is online, but the D6 state has not arrived yet.";
+  }
+
+  private formatElapsed(startedAt: number): string {
+    const elapsedMinutes = Math.max(0, Math.floor((Date.now() - startedAt) / 60_000));
+    const hours = Math.floor(elapsedMinutes / 60);
+    const minutes = elapsedMinutes % 60;
+    return hours > 0
+      ? `${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`
+      : `${String(minutes).padStart(2, "0")}m`;
+  }
+
+  private renderPresence(): { status: PresenceStatus; name: string } {
+    if (this.status.deviceStatus !== "online") return { status: "idle", name: this.config.offlineText };
+    if (this.status.occupancy === "ON") {
+      const elapsed = this.status.occupancySince === null ? "00m" : this.formatElapsed(this.status.occupancySince);
+      return { status: "online", name: `${this.config.occupiedText} · ${elapsed}` };
+    }
+    if (this.status.occupancy === "OFF") return { status: "online", name: this.config.emptyText };
+    return { status: "idle", name: this.config.unknownText };
+  }
+
+  private renderChannelMessage(): string {
+    if (this.status.deviceStatus !== "online") return this.config.messageOfflineText;
+    if (this.status.occupancy === "ON") {
+      const startedAt = Math.floor((this.status.occupancySince ?? Date.now()) / 1000);
+      return `${this.config.messageOccupiedText} · since <t:${startedAt}:R>`;
+    }
+    if (this.status.occupancy === "OFF") return this.config.messageEmptyText;
+    return this.config.messageUnknownText;
+  }
+
+  private updatePresence(): void {
+    if (!this.client.isReady()) return;
+    const presence = this.renderPresence();
+    if (presence.name === this.lastPresenceName && presence.status === this.lastPresenceStatus) return;
+    this.client.user.setPresence({
+      status: presence.status,
+      activities: [{ name: presence.name, type: ActivityType.Playing }],
+    });
+    this.lastPresenceName = presence.name;
+    this.lastPresenceStatus = presence.status;
+  }
+
+  private queueGuildUpdate(guildId: string): void {
+    const previous = this.channelUpdates.get(guildId) ?? Promise.resolve();
+    const update = previous
+      .catch(() => undefined)
+      .then(() => this.updateGuildMessage(guildId))
+      .catch((error: unknown) => console.error(`Could not update status message for guild ${guildId}:`, error));
+    this.channelUpdates.set(guildId, update);
+  }
+
+  private async updateGuildMessage(guildId: string): Promise<void> {
+    const settings = this.stateStore.getGuildSettings(guildId);
+    if (!settings.channelId) return;
+    const messageState = await this.getGuildMessageState(guildId, settings);
+    if (!messageState) return;
+
+    if (this.config.deleteMessageWhenEmpty && this.status.deviceStatus === "online" && this.status.occupancy === "OFF") {
+      if (messageState.message) await messageState.message.delete();
+      messageState.message = null;
+      messageState.lastContent = "";
+      this.saveMessageId(guildId, null);
+      return;
+    }
+
+    // A fresh post on the empty-to-occupied transition allows Discord to notify
+    // users mentioned in the occupied message. Editing the old post would not.
+    if (
+      this.status.deviceStatus === "online" &&
+      this.status.occupancy === "ON" &&
+      messageState.message &&
+      messageState.lastContent.startsWith(this.config.messageEmptyText)
+    ) {
+      await messageState.message.delete();
+      messageState.message = null;
+      messageState.lastContent = "";
+      this.saveMessageId(guildId, null);
+    }
+
+    if (!messageState.message) {
+      if (this.config.deleteMessageWhenEmpty && !(this.status.deviceStatus === "online" && this.status.occupancy === "ON")) return;
+      messageState.message = await messageState.channel.send({ content: this.renderChannelMessage() });
+      messageState.lastContent = messageState.message.content;
+      this.saveMessageId(guildId, messageState.message.id);
+      return;
+    }
+
+    const content = this.renderChannelMessage();
+    if (content === messageState.lastContent) return;
+    await messageState.message.edit({ content });
+    messageState.lastContent = content;
+  }
+
+  private async getGuildMessageState(guildId: string, settings: GuildSettings): Promise<GuildMessageState | null> {
+    const cached = this.guildMessages.get(guildId);
+    if (cached?.channelId === settings.channelId) return cached;
+
+    const channel = await this.client.channels.fetch(settings.channelId!);
+    if (!(channel instanceof BaseGuildTextChannel)) {
+      console.error(`Configured status channel ${settings.channelId} is not a text channel`);
+      return null;
+    }
+
+    let message: Message | null = null;
+    if (settings.messageId) {
+      try {
+        message = await channel.messages.fetch(settings.messageId);
+      } catch (error) {
+        console.warn(`Saved status message for guild ${guildId} was not found; it will be recreated:`, error);
+        this.saveMessageId(guildId, null);
+      }
+    }
+
+    const state = { channelId: channel.id, channel, message, lastContent: message?.content ?? "" };
+    this.guildMessages.set(guildId, state);
+    return state;
+  }
+
+  private async deleteGuildMessage(guildId: string, settings: GuildSettings): Promise<void> {
+    if (!settings.channelId || !settings.messageId) return;
+    try {
+      const channel = await this.client.channels.fetch(settings.channelId);
+      if (channel instanceof BaseGuildTextChannel) {
+        const message = await channel.messages.fetch(settings.messageId);
+        await message.delete();
+      }
+    } catch (error) {
+      console.warn(`Could not remove the previous status message for guild ${guildId}:`, error);
+    }
+  }
+
+  private saveMessageId(guildId: string, messageId: string | null): void {
+    const settings = this.stateStore.getGuildSettings(guildId);
+    this.stateStore.saveGuildSettings(guildId, { ...settings, messageId });
+  }
+}

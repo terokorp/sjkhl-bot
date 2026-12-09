@@ -1,0 +1,14 @@
+export type Occupancy = "ON" | "OFF" | null;
+export type DeviceStatus = "online" | "offline" | null;
+
+export interface StatusSnapshot {
+  occupancy: Occupancy;
+  deviceStatus: DeviceStatus;
+  occupancySince: number | null;
+}
+
+export interface GuildSettings {
+  channelId: string | null;
+  messageId: string | null;
+  allowedRoleIds: string[];
+}
