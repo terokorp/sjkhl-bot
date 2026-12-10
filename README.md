@@ -40,11 +40,16 @@ separate service classes, while `index.ts` coordinates the application:
   reports `OFF` (no one is detected).
 - The ESP8266 publishes retained `ON` or `OFF` messages to
   `<topic-prefix>/d6`.
-- The bot subscribes to that topic, updates its profile, and responds with an
-  LED color. A switch change turns the LEDs yellow during the configurable
-  settling delay; after the delay, occupancy updates and a configurable cooldown
-  begins. Switch flips during cooldown change the LED only. Each server can
-  configure its own status channel with slash commands.
+- The bot subscribes to those topics, updates its profile, and responds with
+  LED colors. A D6 change uses `LED_COLOR_PENDING` during the configurable
+  settling delay, then switches to the occupied or empty color. Returning D6
+  to the current occupancy cancels the delay and restores that color
+  immediately. A settled D6 change starts the configurable cooldown; flips
+  during cooldown change the LED only. D7 uses its own
+  `LED_COLOR_OPENHOUSE_PENDING` during the same delay and announces open house
+  only if it remains ON when the delay ends. Each server can configure its own
+  status channel with slash commands. D7's pending or active color takes
+  priority over D6's occupancy colors.
 - D7 is the open house input. A live transition to `ON` sends an open house
   announcement to each server's separately configured announcement channel.
   The retained D7 state published when the ESP reconnects is ignored, so a
@@ -90,8 +95,12 @@ so each server keeps its channel and message across restarts.
 
 Configure a separate destination for D7 announcements with
 `/hacklab openhouse set`, and disable them with `/hacklab openhouse clear`.
-When D7 switches to `ON`, the bot sends “🏠 Open house is now open!” to the
-configured channel in each server. D7 `OFF` does not send an announcement.
+When D7 stays `ON` through the configured switch delay, the bot sends
+“🏠 Open house is now open!” to the configured channel in each server. D7 `OFF`
+does not send an announcement. A quick return to the previous D7 state cancels
+the delay and restores the occupancy LED color. While D7 is settled `ON`, the
+bot profile activity shows `Open house` alongside the current occupancy; it
+returns to the occupancy activity after D7 settles `OFF`.
 
 When the lab changes from empty to occupied, the bot deletes the empty post and
 sends a fresh occupied post. To notify a Discord role, add its mention to
@@ -112,7 +121,9 @@ Use `/hacklab timing show` to view the switch delay and cooldown. Use
 accepts 0–300 seconds and cooldown accepts 0–3600 seconds. These timings apply
 to the shared physical switch across all servers and persist in the bot's state
 file. The pending LED color is set with `LED_COLOR_PENDING` in `.env` (default
-`FF0`, yellow).
+`FF0`, yellow). D7's delay color is set with `LED_COLOR_OPENHOUSE_PENDING`
+(default `00F`, blue), and its settled ON color is set with
+`LED_COLOR_OPENHOUSE` (also default `00F`).
 
 Command access is checked by the bot. Unauthorized users receive an ephemeral
 denial even if the command appears in their slash-command picker.

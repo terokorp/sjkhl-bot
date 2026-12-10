@@ -3,6 +3,7 @@ export type DeviceStatus = "online" | "offline" | null;
 
 export interface StatusSnapshot {
   occupancy: Occupancy;
+  openHouse: Occupancy;
   deviceStatus: DeviceStatus;
   occupancySince: number | null;
 }

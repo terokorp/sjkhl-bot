@@ -5,7 +5,7 @@ import type { DeviceStatus, Occupancy } from "./types.js";
 export interface MqttServiceCallbacks {
   onDeviceStatus: (status: DeviceStatus) => void;
   onOccupancy: (state: Exclude<Occupancy, null>, retained: boolean) => void;
-  onOpenHouse: () => void;
+  onOpenHouse: (state: Exclude<Occupancy, null>, retained: boolean) => void;
 }
 
 export class MqttService {
@@ -56,6 +56,14 @@ export class MqttService {
     this.publishLedColor(this.config.pendingColor);
   }
 
+  publishOpenHousePendingLed(): void {
+    this.publishLedColor(this.config.openHousePendingColor);
+  }
+
+  publishOpenHouseLed(): void {
+    this.publishLedColor(this.config.openHouseColor);
+  }
+
   private publishLedColor(color: string): void {
     if (!this.client?.connected) return;
     this.client.publish(this.ledResponseTopic, color, { qos: 0, retain: false }, (error) => {
@@ -93,9 +101,9 @@ export class MqttService {
         console.warn(`Ignoring unexpected D7 state: ${value}`);
         return;
       }
-      // D7's retained value is device state, not an open house event. Only
-      // live ON transitions (with retain=false at delivery) announce.
-      if (value === "ON" && !retained) this.callbacks.onOpenHouse();
+      // D7 is debounced by the bot too. Retained state initializes its
+      // baseline but is never announced as a fresh open house event.
+      this.callbacks.onOpenHouse(value, retained);
     }
   }
 }

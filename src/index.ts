@@ -13,11 +13,14 @@ let deviceStatus: DeviceStatus = null;
 let pendingOccupancy: Exclude<Occupancy, null> | null = null;
 let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
+let openHouseState: Exclude<Occupancy, null> | null = null;
+let pendingOpenHouseState: Exclude<Occupancy, null> | null = null;
+let openHouseTimer: ReturnType<typeof setTimeout> | null = null;
 
 let timingSettings: TimingSettings = stateStore.getTimingSettings();
 
 function getStatus(): StatusSnapshot {
-  return { occupancy, occupancySince, deviceStatus };
+  return { occupancy, openHouse: openHouseState, occupancySince, deviceStatus };
 }
 
 const discordService = new DiscordService(config, stateStore, (settings) => {
@@ -29,12 +32,17 @@ const discordService = new DiscordService(config, stateStore, (settings) => {
       commitPendingOccupancy();
     }, timingSettings.announcementDelaySeconds * 1_000);
   }
+  if (openHouseTimer) {
+    clearTimeout(openHouseTimer);
+    openHouseTimer = setTimeout(settlePendingOpenHouse, timingSettings.announcementDelaySeconds * 1_000);
+  }
 });
 
 let mqttService: MqttService | null = null;
 mqttService = new MqttService(config, {
   onDeviceStatus(status) {
     deviceStatus = status;
+    refreshLed();
     discordService.setStatus(getStatus());
   },
   onOccupancy(state, retained) {
@@ -42,16 +50,21 @@ mqttService = new MqttService(config, {
       // The retained value initializes the bot after a restart; it is not a
       // fresh button press and should not be delayed.
       applyOccupancy(state);
-      if (deviceStatus === "online") mqttService?.publishLedResponse(state);
+      refreshLed();
       discordService.setStatus(getStatus());
       return;
     }
 
-    pendingOccupancy = state;
-    if (deviceStatus === "online") {
-      if (cooldownTimer) mqttService?.publishLedResponse(state);
-      else mqttService?.publishPendingLed();
+    if (state === occupancy) {
+      pendingOccupancy = null;
+      if (pendingTimer) clearTimeout(pendingTimer);
+      pendingTimer = null;
+      refreshLed();
+      return;
     }
+
+    pendingOccupancy = state;
+    refreshLed();
 
     if (cooldownTimer) return;
     if (pendingTimer) clearTimeout(pendingTimer);
@@ -60,10 +73,56 @@ mqttService = new MqttService(config, {
       commitPendingOccupancy();
     }, timingSettings.announcementDelaySeconds * 1_000);
   },
-  onOpenHouse() {
-    discordService.announceOpenHouse();
+  onOpenHouse(state, retained) {
+    if (retained) {
+      openHouseState = state;
+      pendingOpenHouseState = null;
+      if (openHouseTimer) clearTimeout(openHouseTimer);
+      openHouseTimer = null;
+      refreshLed();
+      discordService.setStatus(getStatus());
+      return;
+    }
+
+    if (state === openHouseState) {
+      pendingOpenHouseState = null;
+      if (openHouseTimer) clearTimeout(openHouseTimer);
+      openHouseTimer = null;
+      refreshLed();
+      return;
+    }
+
+    pendingOpenHouseState = state;
+    refreshLed();
+    if (openHouseTimer) clearTimeout(openHouseTimer);
+    openHouseTimer = setTimeout(settlePendingOpenHouse, timingSettings.announcementDelaySeconds * 1_000);
   },
 });
+
+function settlePendingOpenHouse(): void {
+  openHouseTimer = null;
+  const settledState = pendingOpenHouseState;
+  pendingOpenHouseState = null;
+  if (settledState === null) return;
+  openHouseState = settledState;
+  refreshLed();
+  discordService.setStatus(getStatus());
+  if (settledState === "ON") discordService.announceOpenHouse();
+}
+
+function refreshLed(): void {
+  if (deviceStatus !== "online") return;
+  if (pendingOpenHouseState !== null) {
+    mqttService?.publishOpenHousePendingLed();
+  } else if (openHouseState === "ON") {
+    mqttService?.publishOpenHouseLed();
+  } else if (pendingOccupancy !== null && !cooldownTimer) {
+    mqttService?.publishPendingLed();
+  } else {
+    const ledState = cooldownTimer && pendingOccupancy !== null ? pendingOccupancy : occupancy;
+    if (ledState !== null) mqttService?.publishLedResponse(ledState);
+  }
+}
 
 function applyOccupancy(state: Exclude<Occupancy, null>): void {
   if (occupancy !== state) {
@@ -80,13 +139,13 @@ function commitPendingOccupancy(): void {
   const state = pendingOccupancy;
   pendingOccupancy = null;
   if (!state || state === occupancy) {
-    if (state && deviceStatus === "online") mqttService?.publishLedResponse(state);
+    refreshLed();
     discordService.setStatus(getStatus());
     return;
   }
 
   applyOccupancy(state);
-  if (deviceStatus === "online") mqttService?.publishLedResponse(state);
+  refreshLed();
   discordService.setStatus(getStatus());
   cooldownTimer = setTimeout(() => {
     cooldownTimer = null;
@@ -95,6 +154,7 @@ function commitPendingOccupancy(): void {
       commitPendingOccupancy();
     } else {
       pendingOccupancy = null;
+      refreshLed();
     }
   }, timingSettings.announcementCooldownSeconds * 1_000);
 }
@@ -108,6 +168,7 @@ function shutdown(): void {
   clearInterval(timer);
   if (pendingTimer) clearTimeout(pendingTimer);
   if (cooldownTimer) clearTimeout(cooldownTimer);
+  if (openHouseTimer) clearTimeout(openHouseTimer);
   console.info("Shutting down...");
   mqttService?.close();
   discordService.close();

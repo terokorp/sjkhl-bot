@@ -105,7 +105,7 @@ const hacklabCommand = new SlashCommandBuilder()
 
 export class DiscordService {
   private readonly client = new Client({ intents: [GatewayIntentBits.Guilds] });
-  private status: StatusSnapshot = { occupancy: null, deviceStatus: null, occupancySince: null };
+  private status: StatusSnapshot = { occupancy: null, openHouse: null, deviceStatus: null, occupancySince: null };
   private readonly guildMessages = new Map<string, GuildMessageState>();
   private readonly channelUpdates = new Map<string, Promise<void>>();
   private ready = false;
@@ -380,6 +380,14 @@ export class DiscordService {
 
   private renderPresence(): { status: PresenceStatus; name: string } {
     if (this.status.deviceStatus !== "online") return { status: "idle", name: this.config.offlineText };
+    if (this.status.openHouse === "ON") {
+      const occupancy = this.status.occupancy === "ON"
+        ? this.config.occupiedText
+        : this.status.occupancy === "OFF"
+          ? this.config.emptyText
+          : this.config.unknownText;
+      return { status: "online", name: `Open house · ${occupancy}` };
+    }
     if (this.status.occupancy === "ON") {
       const elapsed = this.status.occupancySince === null ? "00m" : this.formatElapsed(this.status.occupancySince);
       return { status: "online", name: `${this.config.occupiedText} · ${elapsed}` };

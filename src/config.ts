@@ -19,6 +19,8 @@ export interface AppConfig {
   occupiedColor: string;
   emptyColor: string;
   pendingColor: string;
+  openHousePendingColor: string;
+  openHouseColor: string;
   stateFile: string;
 }
 
@@ -55,5 +57,7 @@ export const config: AppConfig = {
   occupiedColor: colorEnv("LED_COLOR_OCCUPIED", "0F0"),
   emptyColor: colorEnv("LED_COLOR_EMPTY", "F00"),
   pendingColor: colorEnv("LED_COLOR_PENDING", "FF0"),
+  openHousePendingColor: colorEnv("LED_COLOR_OPENHOUSE_PENDING", "FF0"),
+  openHouseColor: colorEnv("LED_COLOR_OPENHOUSE", "FFF"),
   stateFile: process.env.STATE_FILE?.trim() || "./data/occupancy.json",
 };
