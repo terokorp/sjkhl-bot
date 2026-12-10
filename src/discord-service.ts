@@ -247,6 +247,7 @@ export class DiscordService {
   ): Promise<void> {
     if (subcommand === "status") {
       const state = this.printerStatus.state;
+      console.info(`Printer status requested in guild ${guildId}: availability=${this.printerStatus.availability ?? "unknown"}, state=${state ?? "unknown"}, remainingMinutes=${this.printerStatus.remainingMinutes ?? "unknown"}`);
       if (this.printerStatus.availability === "offline") {
         await interaction.editReply("The printer is offline.");
       } else if (this.printerStatus.availability === null) {

@@ -111,12 +111,14 @@ export class MqttService {
     }
     if (topic === this.printerStateTopic) {
       const state = value || "UNKNOWN";
+      console.info(`Received printer state ${state} from ${topic} (retained: ${retained})`);
       this.printerStatus = { ...this.printerStatus, state };
       this.callbacks.onPrinterStatus(this.printerStatus, retained);
       return;
     }
     if (topic === this.printerRemainingTopic) {
       const remainingMinutes = /^\d+$/.test(payload.trim()) ? Number(payload.trim()) : null;
+      console.info(`Received printer remaining time ${payload.trim()} from ${topic}; parsed minutes: ${remainingMinutes ?? "unavailable"} (retained: ${retained})`);
       this.printerStatus = { ...this.printerStatus, remainingMinutes };
       this.callbacks.onPrinterStatus(this.printerStatus, retained);
       return;
