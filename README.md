@@ -67,7 +67,7 @@ publishes:
 | `sjkhacklab/esp8266/led/1/set` through `/led/3/set` | Set an individual LED color |
 
 The printer bridge forwards Bambu Lab reports beneath `sjkhacklab/bambulab_a1`
-by default. The bot reads `.../print/state` and
+by default. The bot reads `.../print/gcode_state` and
 `.../print/mc_remaining_time`, plus retained `.../status` printer availability;
 set `PRINTER_MQTT_TOPIC` to the bridge's
 `MQTT_TOPIC` value if it differs. `/hacklab printer status` shows the current

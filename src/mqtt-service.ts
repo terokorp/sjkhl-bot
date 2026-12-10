@@ -17,6 +17,7 @@ export class MqttService {
   private readonly openHouseTopic: string;
   private readonly ledResponseTopic: string;
   private readonly printerStateTopic: string;
+  private readonly legacyPrinterStateTopic: string;
   private readonly printerRemainingTopic: string;
   private readonly printerAvailabilityTopic: string;
   private printerStatus: PrinterStatus = { availability: null, state: null, remainingMinutes: null };
@@ -29,7 +30,8 @@ export class MqttService {
     this.occupancyTopic = `${config.topicPrefix}/d6`;
     this.openHouseTopic = `${config.topicPrefix}/d7`;
     this.ledResponseTopic = `${config.topicPrefix}/led/status/set`;
-    this.printerStateTopic = `${config.printerTopic}/print/state`;
+    this.printerStateTopic = `${config.printerTopic}/print/gcode_state`;
+    this.legacyPrinterStateTopic = `${config.printerTopic}/print/state`;
     this.printerRemainingTopic = `${config.printerTopic}/print/mc_remaining_time`;
     this.printerAvailabilityTopic = `${config.printerTopic}/status`;
   }
@@ -44,7 +46,7 @@ export class MqttService {
 
     this.client.on("connect", () => {
       console.info(`Connected to MQTT at ${this.config.mqttUrl}`);
-      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.printerStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error, granted) => {
+      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.printerStateTopic, this.legacyPrinterStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error, granted) => {
         if (error) console.error("Could not subscribe to device topics:", error);
         else {
           const availabilityGrant = granted?.find((grant) => grant.topic === this.printerAvailabilityTopic);
@@ -109,7 +111,7 @@ export class MqttService {
       this.callbacks.onPrinterAvailability(value.toLowerCase() as "online" | "offline", retained);
       return;
     }
-    if (topic === this.printerStateTopic) {
+    if (topic === this.printerStateTopic || topic === this.legacyPrinterStateTopic) {
       const state = value || "UNKNOWN";
       console.info(`Received printer state ${state} from ${topic} (retained: ${retained})`);
       this.printerStatus = { ...this.printerStatus, state };
