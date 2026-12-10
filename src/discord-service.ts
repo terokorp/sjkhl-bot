@@ -14,7 +14,7 @@ import {
 } from "discord.js";
 import type { AppConfig } from "./config.js";
 import { StateStore } from "./state-store.js";
-import type { GuildSettings, StatusSnapshot, TimingSettings } from "./types.js";
+import type { GuildSettings, PrinterStatus, StatusSnapshot, TimingSettings } from "./types.js";
 
 type PresenceStatus = "online" | "idle";
 interface GuildMessageState {
@@ -101,11 +101,21 @@ const hacklabCommand = new SlashCommandBuilder()
     .setDescription("View the current hacklab state")
     .addSubcommand((subcommand) => subcommand
       .setName("show")
-      .setDescription("Show occupancy and how long it has been occupied")));
+      .setDescription("Show occupancy and how long it has been occupied")))
+  .addSubcommandGroup((group) => group
+    .setName("printer")
+    .setDescription("Check the 3D printer and manage completion notifications")
+    .addSubcommand((subcommand) => subcommand
+      .setName("status")
+      .setDescription("Show whether the printer is printing and its estimated time left"))
+    .addSubcommand((subcommand) => subcommand
+      .setName("notify")
+      .setDescription("Get pinged here when a print completes once")));
 
 export class DiscordService {
   private readonly client = new Client({ intents: [GatewayIntentBits.Guilds] });
   private status: StatusSnapshot = { occupancy: null, openHouse: null, deviceStatus: null, occupancySince: null };
+  private printerStatus: PrinterStatus = { availability: null, state: null, remainingMinutes: null };
   private readonly guildMessages = new Map<string, GuildMessageState>();
   private readonly channelUpdates = new Map<string, Promise<void>>();
   private ready = false;
@@ -139,6 +149,15 @@ export class DiscordService {
     if (!this.ready) return;
     this.updatePresence();
     for (const guildId of this.stateStore.getConfiguredGuildIds()) this.queueGuildUpdate(guildId);
+  }
+
+  setPrinterStatus(status: PrinterStatus, completed: boolean): void {
+    this.printerStatus = status;
+    if (completed) void this.announcePrintComplete();
+  }
+
+  setPrinterAvailability(availability: "online" | "offline"): void {
+    this.printerStatus = { availability, state: null, remainingMinutes: null };
   }
 
   close(): void {
@@ -188,6 +207,11 @@ export class DiscordService {
       return;
     }
 
+    if (group === "printer") {
+      await this.handlePrinterCommand(interaction, subcommand, guildId, settings);
+      return;
+    }
+
     if (!(await this.hasOperationalAccess(interaction, settings))) {
       await interaction.editReply("This command is limited to server admins, access-granted roles, and the bot developer.");
       return;
@@ -213,6 +237,70 @@ export class DiscordService {
         await interaction.editReply(`Switch delay set to ${timing.announcementDelaySeconds}s and cooldown to ${timing.announcementCooldownSeconds}s.`);
       }
     }
+  }
+
+  private async handlePrinterCommand(
+    interaction: ChatInputCommandInteraction,
+    subcommand: string,
+    guildId: string,
+    settings: GuildSettings,
+  ): Promise<void> {
+    if (subcommand === "status") {
+      const state = this.printerStatus.state;
+      if (this.printerStatus.availability === "offline") {
+        await interaction.editReply("The printer is offline.");
+      } else if (this.printerStatus.availability === null) {
+        await interaction.editReply("Printer availability has not arrived yet.");
+      } else if (!state) {
+        await interaction.editReply("Printer status has not arrived yet.");
+      } else if (state === "RUNNING") {
+        const remaining = this.printerStatus.remainingMinutes;
+        await interaction.editReply(remaining === null
+          ? "The printer is printing; remaining time is not available yet."
+          : `The printer is printing. Estimated time left: ${this.formatDuration(remaining)}.`);
+      } else {
+        await interaction.editReply(`The printer is not printing (state: ${state.toLowerCase()}).`);
+      }
+      return;
+    }
+
+    const subscribers = { ...settings.printerSubscribers, [interaction.user.id]: interaction.channelId };
+    this.stateStore.saveGuildSettings(guildId, { ...settings, printerSubscribers: subscribers });
+    await interaction.editReply(`You’ll be pinged once in <#${interaction.channelId}> when a print completes. Run /hacklab printer notify again for another print.`);
+  }
+
+  private async announcePrintComplete(): Promise<void> {
+    for (const guildId of this.stateStore.getGuildIds()) {
+      const settings = this.stateStore.getGuildSettings(guildId);
+      const byChannel = new Map<string, string[]>();
+      for (const [userId, channelId] of Object.entries(settings.printerSubscribers)) {
+        const users = byChannel.get(channelId) ?? [];
+        users.push(userId);
+        byChannel.set(channelId, users);
+      }
+      if (Object.keys(settings.printerSubscribers).length) {
+        // Consume one-shot notifications before sending so reconnects or a
+        // repeated completion message cannot ping the same users twice.
+        this.stateStore.saveGuildSettings(guildId, { ...settings, printerSubscribers: {} });
+      }
+      for (const [channelId, userIds] of byChannel) {
+        try {
+          const channel = await this.client.channels.fetch(channelId);
+          if (channel instanceof BaseGuildTextChannel) {
+            await channel.send({ content: `🏁 Print completed! ${userIds.map((id) => `<@${id}>`).join(" ")}`, allowedMentions: { users: userIds } });
+          }
+        } catch (error) {
+          console.error(`Could not announce print completion in channel ${channelId}:`, error);
+        }
+      }
+    }
+  }
+
+  private formatDuration(totalMinutes: number): string {
+    const days = Math.floor(totalMinutes / 1_440);
+    const hours = Math.floor((totalMinutes % 1_440) / 60);
+    const minutes = totalMinutes % 60;
+    return [days ? `${days}d` : "", hours ? `${hours}h` : "", `${minutes}m`].filter(Boolean).join(" ");
   }
 
   private async handleOpenHouseCommand(

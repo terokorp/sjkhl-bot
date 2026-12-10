@@ -1,11 +1,13 @@
 import mqtt, { type MqttClient } from "mqtt";
 import type { AppConfig } from "./config.js";
-import type { DeviceStatus, Occupancy } from "./types.js";
+import type { DeviceStatus, Occupancy, PrinterStatus } from "./types.js";
 
 export interface MqttServiceCallbacks {
   onDeviceStatus: (status: DeviceStatus) => void;
   onOccupancy: (state: Exclude<Occupancy, null>, retained: boolean) => void;
   onOpenHouse: (state: Exclude<Occupancy, null>, retained: boolean) => void;
+  onPrinterStatus: (status: PrinterStatus, retained: boolean) => void;
+  onPrinterAvailability: (availability: "online" | "offline", retained: boolean) => void;
 }
 
 export class MqttService {
@@ -14,6 +16,10 @@ export class MqttService {
   private readonly occupancyTopic: string;
   private readonly openHouseTopic: string;
   private readonly ledResponseTopic: string;
+  private readonly printerStateTopic: string;
+  private readonly printerRemainingTopic: string;
+  private readonly printerAvailabilityTopic: string;
+  private printerStatus: PrinterStatus = { availability: null, state: null, remainingMinutes: null };
 
   constructor(
     private readonly config: AppConfig,
@@ -23,6 +29,9 @@ export class MqttService {
     this.occupancyTopic = `${config.topicPrefix}/d6`;
     this.openHouseTopic = `${config.topicPrefix}/d7`;
     this.ledResponseTopic = `${config.topicPrefix}/led/status/set`;
+    this.printerStateTopic = `${config.printerTopic}/print/state`;
+    this.printerRemainingTopic = `${config.printerTopic}/print/mc_remaining_time`;
+    this.printerAvailabilityTopic = `${config.printerTopic}/status`;
   }
 
   start(): void {
@@ -35,9 +44,9 @@ export class MqttService {
 
     this.client.on("connect", () => {
       console.info(`Connected to MQTT at ${this.config.mqttUrl}`);
-      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic], { qos: 1 }, (error) => {
+      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.printerStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error) => {
         if (error) console.error("Could not subscribe to device topics:", error);
-        else console.info(`Subscribed to ${this.deviceStatusTopic}, ${this.occupancyTopic}, and ${this.openHouseTopic}`);
+        else console.info(`Subscribed to device topics under ${this.config.topicPrefix} and printer topics under ${this.config.printerTopic}`);
       });
     });
 
@@ -78,6 +87,31 @@ export class MqttService {
 
   private handleMessage(topic: string, payload: string, retained: boolean): void {
     const value = payload.trim().toUpperCase();
+    if (topic === this.printerAvailabilityTopic) {
+      if (value !== "ONLINE" && value !== "OFFLINE") {
+        console.warn(`Ignoring unexpected printer availability: ${value}`);
+        return;
+      }
+      this.printerStatus = {
+        availability: value.toLowerCase() as "online" | "offline",
+        state: null,
+        remainingMinutes: null,
+      };
+      this.callbacks.onPrinterAvailability(value.toLowerCase() as "online" | "offline", retained);
+      return;
+    }
+    if (topic === this.printerStateTopic) {
+      const state = value || "UNKNOWN";
+      this.printerStatus = { ...this.printerStatus, state };
+      this.callbacks.onPrinterStatus(this.printerStatus, retained);
+      return;
+    }
+    if (topic === this.printerRemainingTopic) {
+      const remainingMinutes = /^\d+$/.test(payload.trim()) ? Number(payload.trim()) : null;
+      this.printerStatus = { ...this.printerStatus, remainingMinutes };
+      this.callbacks.onPrinterStatus(this.printerStatus, retained);
+      return;
+    }
     if (topic === this.deviceStatusTopic) {
       if (value !== "ONLINE" && value !== "OFFLINE") {
         console.warn(`Ignoring unexpected device status: ${value}`);

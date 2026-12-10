@@ -10,6 +10,7 @@ const savedState = stateStore.load();
 let occupancy: Occupancy = savedState.occupancy;
 let occupancySince = savedState.occupancySince;
 let deviceStatus: DeviceStatus = null;
+let printerState: string | null = null;
 let pendingOccupancy: Exclude<Occupancy, null> | null = null;
 let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
@@ -96,6 +97,14 @@ mqttService = new MqttService(config, {
     refreshLed();
     if (openHouseTimer) clearTimeout(openHouseTimer);
     openHouseTimer = setTimeout(settlePendingOpenHouse, timingSettings.announcementDelaySeconds * 1_000);
+  },
+  onPrinterStatus(status, retained) {
+    const completed = !retained && printerState === "RUNNING" && status.state === "FINISH";
+    printerState = status.state;
+    discordService.setPrinterStatus(status, completed);
+  },
+  onPrinterAvailability(availability) {
+    discordService.setPrinterAvailability(availability);
   },
 });
 

@@ -8,6 +8,7 @@ export interface AppConfig {
   mqttUsername: string | undefined;
   mqttPassword: string | undefined;
   topicPrefix: string;
+  printerTopic: string;
   occupiedText: string;
   emptyText: string;
   offlineText: string;
@@ -46,6 +47,7 @@ export const config: AppConfig = {
   mqttUsername: process.env.MQTT_USERNAME,
   mqttPassword: process.env.MQTT_PASSWORD,
   topicPrefix: (process.env.MQTT_TOPIC_PREFIX?.trim() || "sjkhacklab/esp8266").replace(/\/+$/, ""),
+  printerTopic: (process.env.PRINTER_MQTT_TOPIC?.trim() || "sjkhacklab/bambulab_a1").replace(/\/+$/, ""),
   occupiedText: process.env.PRESENCE_OCCUPIED_TEXT?.trim() || "Hacklab occupied",
   emptyText: process.env.PRESENCE_EMPTY_TEXT?.trim() || "Hacklab empty",
   offlineText: process.env.PRESENCE_OFFLINE_TEXT?.trim() || "Hacklab status unavailable",

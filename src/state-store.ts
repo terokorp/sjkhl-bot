@@ -46,6 +46,9 @@ export class StateStore {
             allowedRoleIds: Array.isArray(settings.allowedRoleIds)
               ? settings.allowedRoleIds.filter((roleId): roleId is string => typeof roleId === "string")
               : [],
+            printerSubscribers: settings.printerSubscribers && typeof settings.printerSubscribers === "object"
+              ? Object.fromEntries(Object.entries(settings.printerSubscribers).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+              : {},
           };
         }
       }
@@ -71,13 +74,17 @@ export class StateStore {
   }
 
   getGuildSettings(guildId: string): GuildSettings {
-    return this.guilds[guildId] ?? { channelId: null, messageId: null, openHouseChannelId: null, allowedRoleIds: [] };
+    return this.guilds[guildId] ?? { channelId: null, messageId: null, openHouseChannelId: null, allowedRoleIds: [], printerSubscribers: {} };
   }
 
   getConfiguredGuildIds(): string[] {
     return Object.entries(this.guilds)
       .filter(([, settings]) => settings.channelId !== null || settings.openHouseChannelId !== null)
       .map(([guildId]) => guildId);
+  }
+
+  getGuildIds(): string[] {
+    return Object.keys(this.guilds);
   }
 
   saveGuildSettings(guildId: string, settings: GuildSettings): void {

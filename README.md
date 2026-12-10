@@ -26,10 +26,10 @@ separate service classes, while `index.ts` coordinates the application:
 
 | File | Responsibility |
 | --- | --- |
-| `src/index.ts` | Core flow: tracks D6, starts the services, runs the timer, and sends LED responses |
-| `src/discord-service.ts` | Discord profile, per-server status messages, and restricted slash commands |
+| `src/index.ts` | Core flow: tracks D6 and printer state, starts the services, runs the timer, and sends LED responses |
+| `src/discord-service.ts` | Discord profile, per-server status messages, printer notifications, and slash commands |
 | `src/mqtt-service.ts` | MQTT connection, subscriptions, and LED response publishing |
-| `src/state-store.ts` | Persists occupancy timer, switch timings, and per-server channel and access settings |
+| `src/state-store.ts` | Persists occupancy timer, switch timings, server settings, and printer notification subscriptions |
 | `src/config.ts` | Loads and validates environment configuration |
 | `src/types.ts` | Shared occupancy and device status types |
 
@@ -65,6 +65,17 @@ publishes:
 | `sjkhacklab/esp8266/status` | ESP MQTT connection status: retained `online` or `offline` |
 | `sjkhacklab/esp8266/led/status/set` | Bot response: set all three status LED colors together |
 | `sjkhacklab/esp8266/led/1/set` through `/led/3/set` | Set an individual LED color |
+
+The printer bridge forwards Bambu Lab reports beneath `sjkhacklab/bambulab_a1`
+by default. The bot reads `.../print/state` and
+`.../print/mc_remaining_time`, plus retained `.../status` printer availability;
+set `PRINTER_MQTT_TOPIC` to the bridge's
+`MQTT_TOPIC` value if it differs. `/hacklab printer status` shows the current
+printer state and estimated minutes remaining, or reports the printer offline.
+Use `/hacklab printer notify` in
+the channel where you want a ping. It arms one notification for the next print
+completion, then clears automatically; run it again to be pinged for another
+print. Pending notifications persist in the bot's state file.
 
 The firmware defaults to the MQTT broker `mqtt.koodaa.net` on port `8883`
 using TLS. Broker credentials and the topic prefix can be changed through the

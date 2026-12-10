@@ -8,11 +8,18 @@ export interface StatusSnapshot {
   occupancySince: number | null;
 }
 
+export interface PrinterStatus {
+  availability: "online" | "offline" | null;
+  state: string | null;
+  remainingMinutes: number | null;
+}
+
 export interface GuildSettings {
   channelId: string | null;
   messageId: string | null;
   openHouseChannelId: string | null;
   allowedRoleIds: string[];
+  printerSubscribers: Record<string, string>;
 }
 
 export interface TimingSettings {
