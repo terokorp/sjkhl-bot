@@ -36,6 +36,9 @@ mqttService = new MqttService(config, {
     if (deviceStatus === "online") mqttService?.publishLedResponse(state);
     discordService.setStatus(getStatus());
   },
+  onOpenHouse() {
+    discordService.announceOpenHouse();
+  },
 });
 
 discordService.start();

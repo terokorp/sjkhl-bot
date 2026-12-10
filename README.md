@@ -42,8 +42,10 @@ separate service classes, while `index.ts` coordinates the application:
   `<topic-prefix>/d6`.
 - The bot subscribes to that topic, updates its profile, and responds with an
   LED color. Each server can configure its own status channel with slash commands.
-- D7 is published by the current sketch but has no planned bot behavior yet;
-  it can be ignored.
+- D7 is the open house input. A live transition to `ON` sends an open house
+  announcement to each server's separately configured announcement channel.
+  The retained D7 state published when the ESP reconnects is ignored, so a
+  restart does not announce an already-open event again.
 
 The default topic prefix is `sjkhacklab/esp8266`, so the current firmware
 publishes:
@@ -51,7 +53,7 @@ publishes:
 | Topic | Meaning |
 | --- | --- |
 | `sjkhacklab/esp8266/d6` | D6 occupancy state: retained `ON` or `OFF` |
-| `sjkhacklab/esp8266/d7` | D7 input state; currently unused by the plan |
+| `sjkhacklab/esp8266/d7` | D7 open house input state: retained `ON` or `OFF` |
 | `sjkhacklab/esp8266/status` | ESP MQTT connection status: retained `online` or `offline` |
 | `sjkhacklab/esp8266/led/status/set` | Bot response: set all three status LED colors together |
 | `sjkhacklab/esp8266/led/1/set` through `/led/3/set` | Set an individual LED color |
@@ -82,6 +84,11 @@ example, “2 hours ago”). Discord renders that timestamp locally, so the chan
 message does not need a periodic timer edit. `/hacklab channel clear` disables
 the channel message. These settings are stored in the mounted `data` directory,
 so each server keeps its channel and message across restarts.
+
+Configure a separate destination for D7 announcements with
+`/hacklab openhouse set`, and disable them with `/hacklab openhouse clear`.
+When D7 switches to `ON`, the bot sends “🏠 Open house is now open!” to the
+configured channel in each server. D7 `OFF` does not send an announcement.
 
 When the lab changes from empty to occupied, the bot deletes the empty post and
 sends a fresh occupied post. To notify a Discord role, add its mention to

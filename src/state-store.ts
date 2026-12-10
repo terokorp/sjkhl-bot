@@ -35,6 +35,7 @@ export class StateStore {
           this.guilds[guildId] = {
             channelId: typeof settings.channelId === "string" ? settings.channelId : null,
             messageId: typeof settings.messageId === "string" ? settings.messageId : null,
+            openHouseChannelId: typeof settings.openHouseChannelId === "string" ? settings.openHouseChannelId : null,
             allowedRoleIds: Array.isArray(settings.allowedRoleIds)
               ? settings.allowedRoleIds.filter((roleId): roleId is string => typeof roleId === "string")
               : [],
@@ -54,12 +55,12 @@ export class StateStore {
   }
 
   getGuildSettings(guildId: string): GuildSettings {
-    return this.guilds[guildId] ?? { channelId: null, messageId: null, allowedRoleIds: [] };
+    return this.guilds[guildId] ?? { channelId: null, messageId: null, openHouseChannelId: null, allowedRoleIds: [] };
   }
 
   getConfiguredGuildIds(): string[] {
     return Object.entries(this.guilds)
-      .filter(([, settings]) => settings.channelId !== null)
+      .filter(([, settings]) => settings.channelId !== null || settings.openHouseChannelId !== null)
       .map(([guildId]) => guildId);
   }
 

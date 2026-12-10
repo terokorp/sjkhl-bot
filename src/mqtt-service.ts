@@ -5,12 +5,14 @@ import type { DeviceStatus, Occupancy } from "./types.js";
 export interface MqttServiceCallbacks {
   onDeviceStatus: (status: DeviceStatus) => void;
   onOccupancy: (state: Exclude<Occupancy, null>) => void;
+  onOpenHouse: () => void;
 }
 
 export class MqttService {
   private client: MqttClient | null = null;
   private readonly deviceStatusTopic: string;
   private readonly occupancyTopic: string;
+  private readonly openHouseTopic: string;
   private readonly ledResponseTopic: string;
 
   constructor(
@@ -19,6 +21,7 @@ export class MqttService {
   ) {
     this.deviceStatusTopic = `${config.topicPrefix}/status`;
     this.occupancyTopic = `${config.topicPrefix}/d6`;
+    this.openHouseTopic = `${config.topicPrefix}/d7`;
     this.ledResponseTopic = `${config.topicPrefix}/led/status/set`;
   }
 
@@ -32,13 +35,13 @@ export class MqttService {
 
     this.client.on("connect", () => {
       console.info(`Connected to MQTT at ${this.config.mqttUrl}`);
-      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic], { qos: 1 }, (error) => {
+      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic], { qos: 1 }, (error) => {
         if (error) console.error("Could not subscribe to device topics:", error);
-        else console.info(`Subscribed to ${this.deviceStatusTopic} and ${this.occupancyTopic}`);
+        else console.info(`Subscribed to ${this.deviceStatusTopic}, ${this.occupancyTopic}, and ${this.openHouseTopic}`);
       });
     });
 
-    this.client.on("message", (topic, payload) => this.handleMessage(topic, payload.toString("utf8")));
+    this.client.on("message", (topic, payload, packet) => this.handleMessage(topic, payload.toString("utf8"), packet.retain));
     this.client.on("error", (error) => console.error("MQTT client error:", error));
     this.client.on("offline", () => this.callbacks.onDeviceStatus("offline"));
   }
@@ -56,7 +59,7 @@ export class MqttService {
     this.client?.end();
   }
 
-  private handleMessage(topic: string, payload: string): void {
+  private handleMessage(topic: string, payload: string, retained: boolean): void {
     const value = payload.trim().toUpperCase();
     if (topic === this.deviceStatusTopic) {
       if (value !== "ONLINE" && value !== "OFFLINE") {
@@ -73,6 +76,17 @@ export class MqttService {
         return;
       }
       this.callbacks.onOccupancy(value);
+      return;
+    }
+
+    if (topic === this.openHouseTopic) {
+      if (value !== "ON" && value !== "OFF") {
+        console.warn(`Ignoring unexpected D7 state: ${value}`);
+        return;
+      }
+      // D7's retained value is device state, not an open house event. Only
+      // live ON transitions (with retain=false at delivery) announce.
+      if (value === "ON" && !retained) this.callbacks.onOpenHouse();
     }
   }
 }

@@ -62,6 +62,20 @@ const hacklabCommand = new SlashCommandBuilder()
         .setDescription("Role to revoke access from")
         .setRequired(true))))
   .addSubcommandGroup((group) => group
+    .setName("openhouse")
+    .setDescription("Configure open house announcements")
+    .addSubcommand((subcommand) => subcommand
+      .setName("set")
+      .setDescription("Choose where D7 open house announcements are posted")
+      .addChannelOption((option) => option
+        .setName("channel")
+        .setDescription("Text channel where open house announcements should be posted")
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(true)))
+    .addSubcommand((subcommand) => subcommand
+      .setName("clear")
+      .setDescription("Disable open house announcements for this server")))
+  .addSubcommandGroup((group) => group
     .setName("status")
     .setDescription("View the current hacklab state")
     .addSubcommand((subcommand) => subcommand
@@ -159,8 +173,57 @@ export class DiscordService {
 
     if (group === "channel") {
       await this.handleChannelCommand(interaction, settings, subcommand, guildId);
+    } else if (group === "openhouse") {
+      await this.handleOpenHouseCommand(interaction, settings, subcommand, guildId);
     } else if (group === "status" && subcommand === "show") {
       await interaction.editReply(this.renderStatusSummary());
+    }
+  }
+
+  private async handleOpenHouseCommand(
+    interaction: ChatInputCommandInteraction,
+    settings: GuildSettings,
+    subcommand: string,
+    guildId: string,
+  ): Promise<void> {
+    if (subcommand === "clear") {
+      this.stateStore.saveGuildSettings(guildId, { ...settings, openHouseChannelId: null });
+      await interaction.editReply("Open house announcements are disabled for this server.");
+      return;
+    }
+
+    const selectedChannelOption = interaction.options.getChannel("channel", true);
+    const guild = interaction.guild!;
+    const selectedChannel = await guild.channels.fetch(selectedChannelOption.id);
+    if (!selectedChannel || !(selectedChannel instanceof BaseGuildTextChannel)) {
+      await interaction.editReply("Choose a server text channel.");
+      return;
+    }
+    const botMember = await guild.members.fetchMe();
+    const requiredPermissions = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
+    if (!selectedChannel.permissionsFor(botMember)?.has(requiredPermissions)) {
+      await interaction.editReply("I need View Channel and Send Messages permissions there.");
+      return;
+    }
+
+    this.stateStore.saveGuildSettings(guildId, { ...settings, openHouseChannelId: selectedChannel.id });
+    await interaction.editReply(`D7 open house announcements will be posted in <#${selectedChannel.id}>.`);
+  }
+
+  async announceOpenHouse(): Promise<void> {
+    for (const guildId of this.stateStore.getConfiguredGuildIds()) {
+      const channelId = this.stateStore.getGuildSettings(guildId).openHouseChannelId;
+      if (!channelId) continue;
+      try {
+        const channel = await this.client.channels.fetch(channelId);
+        if (!(channel instanceof BaseGuildTextChannel)) {
+          console.error(`Configured open house channel ${channelId} is not a text channel`);
+          continue;
+        }
+        await channel.send({ content: "🏠 **Open house is now open!**" });
+      } catch (error) {
+        console.error(`Could not announce open house in channel ${channelId}:`, error);
+      }
     }
   }
 

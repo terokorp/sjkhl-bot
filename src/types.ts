@@ -10,5 +10,6 @@ export interface StatusSnapshot {
 export interface GuildSettings {
   channelId: string | null;
   messageId: string | null;
+  openHouseChannelId: string | null;
   allowedRoleIds: string[];
 }
