@@ -44,9 +44,17 @@ export class MqttService {
 
     this.client.on("connect", () => {
       console.info(`Connected to MQTT at ${this.config.mqttUrl}`);
-      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.printerStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error) => {
+      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.printerStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error, granted) => {
         if (error) console.error("Could not subscribe to device topics:", error);
-        else console.info(`Subscribed to device topics under ${this.config.topicPrefix} and printer topics under ${this.config.printerTopic}`);
+        else {
+          const availabilityGrant = granted?.find((grant) => grant.topic === this.printerAvailabilityTopic);
+          if (!availabilityGrant || availabilityGrant.qos === 128) {
+            console.error(`MQTT broker did not grant subscription to ${this.printerAvailabilityTopic}`);
+          } else {
+            console.info(`Subscribed to device topics under ${this.config.topicPrefix} and printer topics under ${this.config.printerTopic}`);
+            console.info(`MQTT granted subscription to ${this.printerAvailabilityTopic} at QoS ${availabilityGrant.qos}`);
+          }
+        }
       });
     });
 
@@ -92,6 +100,7 @@ export class MqttService {
         console.warn(`Ignoring unexpected printer availability: ${value}`);
         return;
       }
+      console.info(`Received printer availability ${value.toLowerCase()} from ${topic} (retained: ${retained})`);
       this.printerStatus = {
         availability: value.toLowerCase() as "online" | "offline",
         state: null,
