@@ -14,7 +14,7 @@ import {
 } from "discord.js";
 import type { AppConfig } from "./config.js";
 import { StateStore } from "./state-store.js";
-import type { GuildSettings, StatusSnapshot } from "./types.js";
+import type { GuildSettings, StatusSnapshot, TimingSettings } from "./types.js";
 
 type PresenceStatus = "online" | "idle";
 interface GuildMessageState {
@@ -30,6 +30,27 @@ const hacklabCommand = new SlashCommandBuilder()
   .setDefaultMemberPermissions(null)
   .setContexts(InteractionContextType.Guild)
   .setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
+  .addSubcommandGroup((group) => group
+    .setName("timing")
+    .setDescription("Configure the switch announcement delay and cooldown")
+    .addSubcommand((subcommand) => subcommand
+      .setName("show")
+      .setDescription("Show the current switch timings"))
+    .addSubcommand((subcommand) => subcommand
+      .setName("set")
+      .setDescription("Set the switch delay and cooldown in seconds")
+      .addIntegerOption((option) => option
+        .setName("delay")
+        .setDescription("Stable time before occupancy updates (0–300 seconds)")
+        .setMinValue(0)
+        .setMaxValue(300)
+        .setRequired(true))
+      .addIntegerOption((option) => option
+        .setName("cooldown")
+        .setDescription("Time before another occupancy update (0–3600 seconds)")
+        .setMinValue(0)
+        .setMaxValue(3600)
+        .setRequired(true))))
   .addSubcommandGroup((group) => group
     .setName("channel")
     .setDescription("Configure the server status message")
@@ -94,6 +115,7 @@ export class DiscordService {
   constructor(
     private readonly config: AppConfig,
     private readonly stateStore: StateStore,
+    private readonly onTimingSettingsChanged: (settings: TimingSettings) => void,
   ) {
     this.client.once(Events.ClientReady, (readyClient) => {
       void this.onReady(readyClient.user.tag);
@@ -177,6 +199,19 @@ export class DiscordService {
       await this.handleOpenHouseCommand(interaction, settings, subcommand, guildId);
     } else if (group === "status" && subcommand === "show") {
       await interaction.editReply(this.renderStatusSummary());
+    } else if (group === "timing") {
+      if (subcommand === "show") {
+        const timing = this.stateStore.getTimingSettings();
+        await interaction.editReply(`Switch delay: ${timing.announcementDelaySeconds}s. Cooldown: ${timing.announcementCooldownSeconds}s.`);
+      } else {
+        const timing = {
+          announcementDelaySeconds: interaction.options.getInteger("delay", true),
+          announcementCooldownSeconds: interaction.options.getInteger("cooldown", true),
+        };
+        this.stateStore.saveTimingSettings(timing);
+        this.onTimingSettingsChanged(timing);
+        await interaction.editReply(`Switch delay set to ${timing.announcementDelaySeconds}s and cooldown to ${timing.announcementCooldownSeconds}s.`);
+      }
     }
   }
 

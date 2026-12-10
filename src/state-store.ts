@@ -1,6 +1,11 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { GuildSettings, Occupancy } from "./types.js";
+import type { GuildSettings, Occupancy, TimingSettings } from "./types.js";
+
+const DEFAULT_TIMING_SETTINGS: TimingSettings = {
+  announcementDelaySeconds: 10,
+  announcementCooldownSeconds: 60,
+};
 
 export interface SavedState {
   occupancy: Occupancy;
@@ -11,6 +16,7 @@ export class StateStore {
   private occupancy: Occupancy = null;
   private occupancySince: number | null = null;
   private guilds: Record<string, GuildSettings> = {};
+  private timingSettings: TimingSettings = { ...DEFAULT_TIMING_SETTINGS };
 
   constructor(private readonly filePath: string) {}
 
@@ -20,6 +26,7 @@ export class StateStore {
         occupancy?: unknown;
         occupancySince?: unknown;
         guilds?: unknown;
+        timingSettings?: unknown;
       };
 
       this.occupancy = saved.occupancy === "ON" || saved.occupancy === "OFF"
@@ -40,6 +47,15 @@ export class StateStore {
               ? settings.allowedRoleIds.filter((roleId): roleId is string => typeof roleId === "string")
               : [],
           };
+        }
+      }
+      if (saved.timingSettings && typeof saved.timingSettings === "object") {
+        const timing = saved.timingSettings as Partial<TimingSettings>;
+        if (Number.isInteger(timing.announcementDelaySeconds) && timing.announcementDelaySeconds! >= 0 && timing.announcementDelaySeconds! <= 300) {
+          this.timingSettings.announcementDelaySeconds = timing.announcementDelaySeconds!;
+        }
+        if (Number.isInteger(timing.announcementCooldownSeconds) && timing.announcementCooldownSeconds! >= 0 && timing.announcementCooldownSeconds! <= 3600) {
+          this.timingSettings.announcementCooldownSeconds = timing.announcementCooldownSeconds!;
         }
       }
     } catch {
@@ -69,6 +85,15 @@ export class StateStore {
     this.flush();
   }
 
+  getTimingSettings(): TimingSettings {
+    return { ...this.timingSettings };
+  }
+
+  saveTimingSettings(settings: TimingSettings): void {
+    this.timingSettings = { ...settings };
+    this.flush();
+  }
+
   private flush(): void {
     try {
       mkdirSync(dirname(this.filePath), { recursive: true });
@@ -77,6 +102,7 @@ export class StateStore {
         occupancy: this.occupancy,
         occupancySince: this.occupancySince,
         guilds: this.guilds,
+        timingSettings: this.timingSettings,
       }));
       renameSync(temporaryFile, this.filePath);
     } catch (error) {

@@ -18,6 +18,7 @@ export interface AppConfig {
   messageUnknownText: string;
   occupiedColor: string;
   emptyColor: string;
+  pendingColor: string;
   stateFile: string;
 }
 
@@ -53,5 +54,6 @@ export const config: AppConfig = {
   messageUnknownText: process.env.MESSAGE_UNKNOWN_TEXT?.trim() || "⚪ **Hacklab status unknown** — waiting for the ESP8266.",
   occupiedColor: colorEnv("LED_COLOR_OCCUPIED", "0F0"),
   emptyColor: colorEnv("LED_COLOR_EMPTY", "F00"),
+  pendingColor: colorEnv("LED_COLOR_PENDING", "FF0"),
   stateFile: process.env.STATE_FILE?.trim() || "./data/occupancy.json",
 };

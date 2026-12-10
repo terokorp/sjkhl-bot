@@ -4,7 +4,7 @@ import type { DeviceStatus, Occupancy } from "./types.js";
 
 export interface MqttServiceCallbacks {
   onDeviceStatus: (status: DeviceStatus) => void;
-  onOccupancy: (state: Exclude<Occupancy, null>) => void;
+  onOccupancy: (state: Exclude<Occupancy, null>, retained: boolean) => void;
   onOpenHouse: () => void;
 }
 
@@ -49,6 +49,15 @@ export class MqttService {
   publishLedResponse(state: Exclude<Occupancy, null>): void {
     if (!this.client?.connected) return;
     const color = state === "ON" ? this.config.occupiedColor : this.config.emptyColor;
+    this.publishLedColor(color);
+  }
+
+  publishPendingLed(): void {
+    this.publishLedColor(this.config.pendingColor);
+  }
+
+  private publishLedColor(color: string): void {
+    if (!this.client?.connected) return;
     this.client.publish(this.ledResponseTopic, color, { qos: 0, retain: false }, (error) => {
       if (error) console.error("Could not publish the LED response:", error);
       else console.info(`Published LED response ${color} to ${this.ledResponseTopic}`);
@@ -75,7 +84,7 @@ export class MqttService {
         console.warn(`Ignoring unexpected D6 state: ${value}`);
         return;
       }
-      this.callbacks.onOccupancy(value);
+      this.callbacks.onOccupancy(value, retained);
       return;
     }
 

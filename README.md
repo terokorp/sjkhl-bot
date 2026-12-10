@@ -29,7 +29,7 @@ separate service classes, while `index.ts` coordinates the application:
 | `src/index.ts` | Core flow: tracks D6, starts the services, runs the timer, and sends LED responses |
 | `src/discord-service.ts` | Discord profile, per-server status messages, and restricted slash commands |
 | `src/mqtt-service.ts` | MQTT connection, subscriptions, and LED response publishing |
-| `src/state-store.ts` | Persists occupancy timer, per-server channels/messages, and access roles |
+| `src/state-store.ts` | Persists occupancy timer, switch timings, and per-server channel and access settings |
 | `src/config.ts` | Loads and validates environment configuration |
 | `src/types.ts` | Shared occupancy and device status types |
 
@@ -41,7 +41,10 @@ separate service classes, while `index.ts` coordinates the application:
 - The ESP8266 publishes retained `ON` or `OFF` messages to
   `<topic-prefix>/d6`.
 - The bot subscribes to that topic, updates its profile, and responds with an
-  LED color. Each server can configure its own status channel with slash commands.
+  LED color. A switch change turns the LEDs yellow during the configurable
+  settling delay; after the delay, occupancy updates and a configurable cooldown
+  begins. Switch flips during cooldown change the LED only. Each server can
+  configure its own status channel with slash commands.
 - D7 is the open house input. A live transition to `ON` sends an open house
   announcement to each server's separately configured announcement channel.
   The retained D7 state published when the ESP reconnects is ignored, so a
@@ -103,6 +106,13 @@ view `/hacklab status show`. Use `/hacklab access revoke` to remove role
 access. Only admins and the developer can grant or revoke roles. The developer
 ID defaults to `142658468342530048` and can be changed with
 `DISCORD_DEVELOPER_USER_ID`.
+
+Use `/hacklab timing show` to view the switch delay and cooldown. Use
+`/hacklab timing set delay:<seconds> cooldown:<seconds>` to change them; delay
+accepts 0–300 seconds and cooldown accepts 0–3600 seconds. These timings apply
+to the shared physical switch across all servers and persist in the bot's state
+file. The pending LED color is set with `LED_COLOR_PENDING` in `.env` (default
+`FF0`, yellow).
 
 Command access is checked by the bot. Unauthorized users receive an ephemeral
 denial even if the command appears in their slash-command picker.

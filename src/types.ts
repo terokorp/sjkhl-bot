@@ -13,3 +13,8 @@ export interface GuildSettings {
   openHouseChannelId: string | null;
   allowedRoleIds: string[];
 }
+
+export interface TimingSettings {
+  announcementDelaySeconds: number;
+  announcementCooldownSeconds: number;
+}
