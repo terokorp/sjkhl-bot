@@ -15,8 +15,8 @@ responds to state messages with a non-retained LED color command, and can manage
 an occupancy message in each configured server. Its profile shows occupancy
 and the elapsed time while occupied.
 
-The ESP8266 firmware is maintained separately in
-[`../HacklabButtons/HacklabButtons.ino`](../HacklabButtons/HacklabButtons.ino).
+The ESP8266 firmware is maintained in
+[`HacklabButtons/HacklabButtons.ino`](HacklabButtons/HacklabButtons.ino).
 
 ## Code structure
 
