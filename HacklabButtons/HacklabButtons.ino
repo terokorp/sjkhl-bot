@@ -27,8 +27,8 @@ String mqttUser = "upload";
 String mqttPassword = "upload";
 String mqttRoot = "sjkhacklab/esp8266";
 String topicStatus;
-String topicD6;
-String topicD7;
+String topicInput0;
+String topicInput1;
 String topicLedStatus;
 String topicLed1;
 String topicLed2;
@@ -629,14 +629,14 @@ void setup() {
   mqttRoot.trim();
   while (mqttRoot.endsWith("/")) mqttRoot.remove(mqttRoot.length() - 1);
   topicStatus = mqttRoot + "/status";
-  topicD6 = mqttRoot + "/d6";
-  topicD7 = mqttRoot + "/d7";
+  topicInput0 = mqttRoot + "/input0";
+  topicInput1 = mqttRoot + "/input1";
   topicLedStatus = mqttRoot + "/led/status/set";
   topicLed1 = mqttRoot + "/led/1/set";
   topicLed2 = mqttRoot + "/led/2/set";
   topicLed3 = mqttRoot + "/led/3/set";
-  inputs[0].topic = topicD6;
-  inputs[1].topic = topicD7;
+  inputs[0].topic = topicInput0;
+  inputs[1].topic = topicInput1;
 
   for (uint8_t i = 0; i < INPUT_COUNT; i++) {
     pinMode(inputs[i].pin, INPUT_PULLUP);

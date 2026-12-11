@@ -43,7 +43,8 @@ default to `true`.
   connecting D6 to GND reports `ON` (someone is in the hacklab); an open switch
   reports `OFF` (no one is detected).
 - The ESP8266 publishes retained `ON` or `OFF` messages to
-  `<topic-prefix>/d6`.
+  `<topic-prefix>/input0`. The bot also accepts the legacy `<topic-prefix>/d6`
+  topic.
 - The bot subscribes to those topics, updates its profile, and responds with
   LED colors. A D6 change uses `LED_COLOR_PENDING` during the configurable
   settling delay, then switches to the occupied or empty color. Returning D6
@@ -64,11 +65,15 @@ publishes:
 
 | Topic | Meaning |
 | --- | --- |
-| `sjkhacklab/esp8266/d6` | D6 occupancy state: retained `ON` or `OFF` |
-| `sjkhacklab/esp8266/d7` | D7 open house input state: retained `ON` or `OFF` |
+| `sjkhacklab/esp8266/input0` | Input 0 (D6) occupancy state: retained `ON` or `OFF` |
+| `sjkhacklab/esp8266/input1` | Input 1 (D7) open house state: retained `ON` or `OFF` |
 | `sjkhacklab/esp8266/status` | ESP MQTT connection status: retained `online` or `offline` |
 | `sjkhacklab/esp8266/led/status/set` | Bot response: set all three status LED colors together |
 | `sjkhacklab/esp8266/led/1/set` through `/led/3/set` | Set an individual LED color |
+
+For compatibility with older firmware, the bot also subscribes to
+`<topic-prefix>/d6` and `<topic-prefix>/d7` as aliases for `input0` and
+`input1`.
 
 The printer bridge forwards Bambu Lab reports beneath `sjkhacklab/bambulab_a1`
 by default. The bot reads `.../print/gcode_state` and

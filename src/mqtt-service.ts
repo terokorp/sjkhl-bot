@@ -15,6 +15,8 @@ export class MqttService {
   private readonly deviceStatusTopic: string;
   private readonly occupancyTopic: string;
   private readonly openHouseTopic: string;
+  private readonly legacyOccupancyTopic: string;
+  private readonly legacyOpenHouseTopic: string;
   private readonly ledResponseTopic: string;
   private readonly printerStateTopic: string;
   private readonly legacyPrinterStateTopic: string;
@@ -27,8 +29,10 @@ export class MqttService {
     private readonly callbacks: MqttServiceCallbacks,
   ) {
     this.deviceStatusTopic = `${config.topicPrefix}/status`;
-    this.occupancyTopic = `${config.topicPrefix}/d6`;
-    this.openHouseTopic = `${config.topicPrefix}/d7`;
+    this.occupancyTopic = `${config.topicPrefix}/input0`;
+    this.openHouseTopic = `${config.topicPrefix}/input1`;
+    this.legacyOccupancyTopic = `${config.topicPrefix}/d6`;
+    this.legacyOpenHouseTopic = `${config.topicPrefix}/d7`;
     this.ledResponseTopic = `${config.topicPrefix}/led/status/set`;
     this.printerStateTopic = `${config.printerTopic}/print/gcode_state`;
     this.legacyPrinterStateTopic = `${config.printerTopic}/print/state`;
@@ -46,7 +50,7 @@ export class MqttService {
 
     this.client.on("connect", () => {
       console.info(`Connected to MQTT at ${this.config.mqttUrl}`);
-      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.printerStateTopic, this.legacyPrinterStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error, granted) => {
+      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.legacyOccupancyTopic, this.legacyOpenHouseTopic, this.printerStateTopic, this.legacyPrinterStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error, granted) => {
         if (error) console.error("Could not subscribe to device topics:", error);
         else {
           const availabilityGrant = granted?.find((grant) => grant.topic === this.printerAvailabilityTopic);
@@ -134,7 +138,7 @@ export class MqttService {
       return;
     }
 
-    if (topic === this.occupancyTopic) {
+    if (topic === this.occupancyTopic || topic === this.legacyOccupancyTopic) {
       if (value !== "ON" && value !== "OFF") {
         console.warn(`Ignoring unexpected D6 state: ${value}`);
         return;
@@ -144,7 +148,7 @@ export class MqttService {
       return;
     }
 
-    if (topic === this.openHouseTopic) {
+    if (topic === this.openHouseTopic || topic === this.legacyOpenHouseTopic) {
       if (value !== "ON" && value !== "OFF") {
         console.warn(`Ignoring unexpected D7 state: ${value}`);
         return;
