@@ -3,6 +3,8 @@ import "dotenv/config";
 export interface AppConfig {
   discordToken: string;
   developerUserId: string;
+  occupancyButtonEnabled: boolean;
+  openHouseButtonEnabled: boolean;
   deleteMessageWhenEmpty: boolean;
   mqttUrl: string;
   mqttUsername: string | undefined;
@@ -43,6 +45,8 @@ function colorEnv(name: string, fallback: string): string {
 export const config: AppConfig = {
   discordToken: requiredEnv("DISCORD_TOKEN"),
   developerUserId: process.env.DISCORD_DEVELOPER_USER_ID?.trim() || "142658468342530048",
+  occupancyButtonEnabled: process.env.ENABLE_OCCUPANCY_BUTTON?.trim().toLowerCase() !== "false",
+  openHouseButtonEnabled: process.env.ENABLE_OPENHOUSE_BUTTON?.trim().toLowerCase() !== "false",
   deleteMessageWhenEmpty: process.env.DELETE_STATUS_MESSAGE_WHEN_EMPTY?.trim().toLowerCase() === "true",
   mqttUrl: process.env.MQTT_URL?.trim() || "mqtts://mqtt.koodaa.net:8883",
   mqttUsername: process.env.MQTT_USERNAME,

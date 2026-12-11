@@ -7,8 +7,8 @@ import type { DeviceStatus, Occupancy, StatusSnapshot, TimingSettings } from "./
 const stateStore = new StateStore(config.stateFile);
 const savedState = stateStore.load();
 
-let occupancy: Occupancy = savedState.occupancy;
-let occupancySince = savedState.occupancySince;
+let occupancy: Occupancy = config.occupancyButtonEnabled ? savedState.occupancy : null;
+let occupancySince = config.occupancyButtonEnabled ? savedState.occupancySince : null;
 let deviceStatus: DeviceStatus = null;
 let printerState: string | null = null;
 let pendingOccupancy: Exclude<Occupancy, null> | null = null;
@@ -47,6 +47,7 @@ mqttService = new MqttService(config, {
     discordService.setStatus(getStatus());
   },
   onOccupancy(state, retained) {
+    if (!config.occupancyButtonEnabled) return;
     if (retained) {
       // The retained value initializes the bot after a restart; it is not a
       // fresh button press and should not be delayed.
@@ -75,6 +76,7 @@ mqttService = new MqttService(config, {
     }, timingSettings.announcementDelaySeconds * 1_000);
   },
   onOpenHouse(state, retained) {
+    if (!config.openHouseButtonEnabled) return;
     if (retained) {
       openHouseState = state;
       pendingOpenHouseState = null;
@@ -121,14 +123,16 @@ function settlePendingOpenHouse(): void {
 
 function refreshLed(): void {
   if (deviceStatus !== "online") return;
-  if (pendingOpenHouseState !== null) {
+  if (config.openHouseButtonEnabled && pendingOpenHouseState !== null) {
     mqttService?.publishOpenHousePendingLed();
-  } else if (openHouseState === "ON") {
+  } else if (config.openHouseButtonEnabled && openHouseState === "ON") {
     mqttService?.publishOpenHouseLed();
-  } else if (pendingOccupancy !== null && !cooldownTimer) {
+  } else if (config.occupancyButtonEnabled && pendingOccupancy !== null && !cooldownTimer) {
     mqttService?.publishPendingLed();
   } else {
-    const ledState = cooldownTimer && pendingOccupancy !== null ? pendingOccupancy : occupancy;
+    const ledState = config.occupancyButtonEnabled
+      ? cooldownTimer && pendingOccupancy !== null ? pendingOccupancy : occupancy
+      : null;
     if (ledState !== null) mqttService?.publishLedResponse(ledState);
   }
 }

@@ -35,6 +35,10 @@ separate service classes, while `index.ts` coordinates the application:
 
 ## System behavior
 
+Set `ENABLE_OCCUPANCY_BUTTON=false` or `ENABLE_OPENHOUSE_BUTTON=false` in `.env`
+to make the bot ignore D6 occupancy or D7 open house input, respectively. Both
+default to `true`.
+
 - D6 is the occupancy switch. The firmware uses `INPUT_PULLUP`: a switch
   connecting D6 to GND reports `ON` (someone is in the hacklab); an open switch
   reports `OFF` (no one is detected).
