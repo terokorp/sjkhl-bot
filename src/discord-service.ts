@@ -344,7 +344,7 @@ export class DiscordService {
           console.error(`Configured open house channel ${channelId} is not a text channel`);
           continue;
         }
-        await channel.send({ content: "🏠 **Open house is now open!**" });
+        await channel.send({ content: this.config.openHouseAnnouncementText });
       } catch (error) {
         console.error(`Could not announce open house in channel ${channelId}:`, error);
       }

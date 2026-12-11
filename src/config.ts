@@ -17,6 +17,7 @@ export interface AppConfig {
   messageEmptyText: string;
   messageOfflineText: string;
   messageUnknownText: string;
+  openHouseAnnouncementText: string;
   occupiedColor: string;
   emptyColor: string;
   pendingColor: string;
@@ -56,6 +57,7 @@ export const config: AppConfig = {
   messageEmptyText: process.env.MESSAGE_EMPTY_TEXT?.trim() || "⚫ **Hacklab is empty**",
   messageOfflineText: process.env.MESSAGE_OFFLINE_TEXT?.trim() || "🟡 **Hacklab status unavailable** — ESP8266 is offline.",
   messageUnknownText: process.env.MESSAGE_UNKNOWN_TEXT?.trim() || "⚪ **Hacklab status unknown** — waiting for the ESP8266.",
+  openHouseAnnouncementText: process.env.MESSAGE_OPENHOUSE_TEXT?.trim() || "🏠 **Makerspace Open Doors is now underway!**",
   occupiedColor: colorEnv("LED_COLOR_OCCUPIED", "0F0"),
   emptyColor: colorEnv("LED_COLOR_EMPTY", "F00"),
   pendingColor: colorEnv("LED_COLOR_PENDING", "FF0"),
