@@ -118,6 +118,7 @@ export class DiscordService {
   private printerStatus: PrinterStatus = { availability: null, state: null, remainingMinutes: null };
   private readonly guildMessages = new Map<string, GuildMessageState>();
   private readonly channelUpdates = new Map<string, Promise<void>>();
+  private readonly openHouseCleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private ready = false;
   private lastPresenceName = "";
   private lastPresenceStatus: PresenceStatus | null = null;
@@ -161,12 +162,41 @@ export class DiscordService {
   }
 
   close(): void {
+    for (const timer of this.openHouseCleanupTimers.values()) clearTimeout(timer);
+    this.openHouseCleanupTimers.clear();
     this.client.destroy();
+  }
+
+  async cleanupMessagesOnShutdown(): Promise<void> {
+    await Promise.allSettled(this.channelUpdates.values());
+    for (const guildId of this.stateStore.getGuildIds()) {
+      const settings = this.stateStore.getGuildSettings(guildId);
+      if (settings.channelId && settings.messageId) {
+        try {
+          const channel = await this.client.channels.fetch(settings.channelId);
+          if (channel instanceof BaseGuildTextChannel) {
+            const message = await channel.messages.fetch(settings.messageId);
+            await message.delete();
+          }
+        } catch (error) {
+          console.warn(`Could not delete the status message for guild ${guildId} during shutdown:`, error);
+        }
+      }
+      if (settings.openHouseChannelId && settings.openHouseMessageId) {
+        await this.deleteOpenHouseAnnouncement(guildId);
+      }
+      if (settings.messageId) {
+        const latestSettings = this.stateStore.getGuildSettings(guildId);
+        this.stateStore.saveGuildSettings(guildId, { ...latestSettings, messageId: null });
+        this.guildMessages.delete(guildId);
+      }
+    }
   }
 
   private async onReady(username: string): Promise<void> {
     console.info(`Discord bot logged in as ${username}`);
     this.ready = true;
+    await this.cleanupExpiredOpenHouseAnnouncements();
 
     const invitePermissions = (
       PermissionFlagsBits.ViewChannel |
@@ -336,7 +366,8 @@ export class DiscordService {
 
   async announceOpenHouse(): Promise<void> {
     for (const guildId of this.stateStore.getConfiguredGuildIds()) {
-      const channelId = this.stateStore.getGuildSettings(guildId).openHouseChannelId;
+      const settings = this.stateStore.getGuildSettings(guildId);
+      const channelId = settings.openHouseChannelId;
       if (!channelId) continue;
       try {
         const channel = await this.client.channels.fetch(channelId);
@@ -344,10 +375,63 @@ export class DiscordService {
           console.error(`Configured open house channel ${channelId} is not a text channel`);
           continue;
         }
-        await channel.send({ content: this.config.openHouseAnnouncementText });
+        const message = await channel.send({ content: this.config.openHouseAnnouncementText });
+        this.stateStore.saveGuildSettings(guildId, { ...settings, openHouseMessageId: message.id, openHouseMessageAt: Date.now() });
+        this.scheduleOpenHouseCleanup(guildId, Date.now() + 24 * 60 * 60 * 1_000);
       } catch (error) {
         console.error(`Could not announce open house in channel ${channelId}:`, error);
       }
+    }
+  }
+
+  async closeOpenHouseAnnouncements(): Promise<void> {
+    for (const guildId of this.stateStore.getConfiguredGuildIds()) {
+      const settings = this.stateStore.getGuildSettings(guildId);
+      if (!settings.openHouseChannelId || !settings.openHouseMessageId) continue;
+      try {
+        const channel = await this.client.channels.fetch(settings.openHouseChannelId);
+        if (!(channel instanceof BaseGuildTextChannel)) continue;
+        const message = await channel.messages.fetch(settings.openHouseMessageId);
+        if (message.content.endsWith(this.config.openHouseEndedText)) continue;
+        await message.edit({ content: `${message.content}\n\n${this.config.openHouseEndedText}` });
+      } catch (error) {
+        console.warn(`Could not update the closed open house announcement for guild ${guildId}:`, error);
+      }
+    }
+  }
+
+  private async cleanupExpiredOpenHouseAnnouncements(): Promise<void> {
+    for (const guildId of this.stateStore.getGuildIds()) {
+      const settings = this.stateStore.getGuildSettings(guildId);
+      if (settings.openHouseMessageId && settings.openHouseMessageAt !== null) {
+        this.scheduleOpenHouseCleanup(guildId, settings.openHouseMessageAt + 24 * 60 * 60 * 1_000);
+      }
+    }
+  }
+
+  private scheduleOpenHouseCleanup(guildId: string, expiresAt: number): void {
+    const previous = this.openHouseCleanupTimers.get(guildId);
+    if (previous) clearTimeout(previous);
+    const delay = Math.max(0, expiresAt - Date.now());
+    this.openHouseCleanupTimers.set(guildId, setTimeout(() => {
+      this.openHouseCleanupTimers.delete(guildId);
+      void this.deleteOpenHouseAnnouncement(guildId);
+    }, delay));
+  }
+
+  private async deleteOpenHouseAnnouncement(guildId: string): Promise<void> {
+    const settings = this.stateStore.getGuildSettings(guildId);
+    if (!settings.openHouseChannelId || !settings.openHouseMessageId) return;
+    try {
+      const channel = await this.client.channels.fetch(settings.openHouseChannelId);
+      if (channel instanceof BaseGuildTextChannel) {
+        const message = await channel.messages.fetch(settings.openHouseMessageId);
+        await message.delete();
+      }
+    } catch (error) {
+      console.warn(`Could not delete the expired open house announcement for guild ${guildId}:`, error);
+    } finally {
+      this.stateStore.saveGuildSettings(guildId, { ...settings, openHouseMessageId: null, openHouseMessageAt: null });
     }
   }
 

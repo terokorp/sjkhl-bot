@@ -139,6 +139,7 @@ export class MqttService {
         console.warn(`Ignoring unexpected D6 state: ${value}`);
         return;
       }
+      this.callbacks.onDeviceStatus("online");
       this.callbacks.onOccupancy(value, retained);
       return;
     }
@@ -148,6 +149,7 @@ export class MqttService {
         console.warn(`Ignoring unexpected D7 state: ${value}`);
         return;
       }
+      this.callbacks.onDeviceStatus("online");
       // D7 is debounced by the bot too. Retained state initializes its
       // baseline but is never announced as a fresh open house event.
       this.callbacks.onOpenHouse(value, retained);

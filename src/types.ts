@@ -18,6 +18,8 @@ export interface GuildSettings {
   channelId: string | null;
   messageId: string | null;
   openHouseChannelId: string | null;
+  openHouseMessageId: string | null;
+  openHouseMessageAt: number | null;
   allowedRoleIds: string[];
   printerSubscribers: Record<string, string>;
 }

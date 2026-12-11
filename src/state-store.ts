@@ -43,6 +43,8 @@ export class StateStore {
             channelId: typeof settings.channelId === "string" ? settings.channelId : null,
             messageId: typeof settings.messageId === "string" ? settings.messageId : null,
             openHouseChannelId: typeof settings.openHouseChannelId === "string" ? settings.openHouseChannelId : null,
+            openHouseMessageId: typeof settings.openHouseMessageId === "string" ? settings.openHouseMessageId : null,
+            openHouseMessageAt: typeof settings.openHouseMessageAt === "number" ? settings.openHouseMessageAt : null,
             allowedRoleIds: Array.isArray(settings.allowedRoleIds)
               ? settings.allowedRoleIds.filter((roleId): roleId is string => typeof roleId === "string")
               : [],
@@ -74,7 +76,7 @@ export class StateStore {
   }
 
   getGuildSettings(guildId: string): GuildSettings {
-    return this.guilds[guildId] ?? { channelId: null, messageId: null, openHouseChannelId: null, allowedRoleIds: [], printerSubscribers: {} };
+    return this.guilds[guildId] ?? { channelId: null, messageId: null, openHouseChannelId: null, openHouseMessageId: null, openHouseMessageAt: null, allowedRoleIds: [], printerSubscribers: {} };
   }
 
   getConfiguredGuildIds(): string[] {

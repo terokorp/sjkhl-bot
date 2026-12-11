@@ -112,7 +112,10 @@ Configure a separate destination for D7 announcements with
 `/hacklab openhouse set`, and disable them with `/hacklab openhouse clear`.
 When D7 stays `ON` through the configured switch delay, the bot sends
 “🏠 Open house is now open!” to the configured channel in each server. D7 `OFF`
-does not send an announcement. A quick return to the previous D7 state cancels
+edits that announcement to show that open house has ended. Set
+`MESSAGE_OPENHOUSE_ENDED_TEXT` in `.env` to customize that text. The announcement
+is deleted 24 hours after it was posted, including after a bot restart. A quick
+return to the previous D7 state cancels
 the delay and restores the occupancy LED color. While D7 is settled `ON`, the
 bot profile activity shows `Open house` alongside the current occupancy; it
 returns to the occupancy activity after D7 settles `OFF`.

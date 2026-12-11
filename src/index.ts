@@ -119,6 +119,7 @@ function settlePendingOpenHouse(): void {
   refreshLed();
   discordService.setStatus(getStatus());
   if (settledState === "ON") discordService.announceOpenHouse();
+  else discordService.closeOpenHouseAnnouncements();
 }
 
 function refreshLed(): void {
@@ -177,13 +178,17 @@ mqttService.start();
 
 const timer = setInterval(() => discordService.setStatus(getStatus()), 60_000);
 
-function shutdown(): void {
+let shuttingDown = false;
+async function shutdown(): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
   clearInterval(timer);
   if (pendingTimer) clearTimeout(pendingTimer);
   if (cooldownTimer) clearTimeout(cooldownTimer);
   if (openHouseTimer) clearTimeout(openHouseTimer);
   console.info("Shutting down...");
   mqttService?.close();
+  await discordService.cleanupMessagesOnShutdown();
   discordService.close();
 }
 
