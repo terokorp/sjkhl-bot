@@ -1,0 +1,14 @@
+services:
+  discord-bot:
+    build:
+      context: https://github.com/terokorp/sjk-makespace-bot.git#develop
+      dockerfile: Dockerfile
+    container_name: sjkhl-discord-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STATE_FILE: /app/data/occupancy.json
+    volumes:
+      - ./data:/app/data

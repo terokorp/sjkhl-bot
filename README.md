@@ -237,6 +237,19 @@ Run locally with `npm run dev`, or build and start with `npm run build` and
 `npm start`. The Docker Compose service reads `.env` and mounts `./data` so the
 occupancy timer survives container restarts.
 
+To deploy from Git without cloning the project, download
+[`docker-compose.git.yml`](https://raw.githubusercontent.com/terokorp/sjk-makespace-bot/develop/docker-compose.git.yml)
+and [`.env.example`](https://raw.githubusercontent.com/terokorp/sjk-makespace-bot/develop/.env.example)
+into the same directory. Copy `.env.example` to `.env`, add your Discord token
+and any MQTT credentials, then start the service:
+
+```sh
+docker compose -f docker-compose.git.yml up -d --build
+```
+
+This compose file builds the image directly from the repository's `develop`
+branch and stores runtime data in a local `./data` directory.
+
 Available scripts are `npm run dev`, `npm run build`, `npm start`, and
 `npm run watch`.
 
