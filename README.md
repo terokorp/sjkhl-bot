@@ -131,13 +131,12 @@ sends a fresh occupied post. To notify a Discord role, add its mention to
 occupied`. Discord only sends the role notification when the role is mentionable
 or the bot has permission to mention it.
 
-Server admins (Administrator or Manage Server) and the configured developer
-account can use all commands. Admins or the developer grant a role with
-`/hacklab access grant`; members with that role can configure the channel and
-view `/hacklab status show`. Use `/hacklab access revoke` to remove role
-access. Only admins and the developer can grant or revoke roles. The developer
-ID defaults to `142658468342530048` and can be changed with
-`DISCORD_DEVELOPER_USER_ID`.
+Anyone can use `/hacklab printer status` and `/hacklab printer notify`.
+Server admins (Administrator or Manage Server) can grant a role with
+`/hacklab access grant`. Server admins and members with a role granted access
+can use the `/hacklab channel`, `/hacklab openhouse`, and `/hacklab timing`
+commands. Use `/hacklab access revoke` to remove role access. Only server
+admins can grant or revoke roles.
 
 Use `/hacklab timing show` to view the switch delay and cooldown. Use
 `/hacklab timing set delay:<seconds> cooldown:<seconds>` to change them; delay

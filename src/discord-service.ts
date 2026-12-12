@@ -230,7 +230,7 @@ export class DiscordService {
 
     if (group === "access") {
       if (!this.isDeveloper(interaction.user.id) && !this.isServerAdmin(interaction)) {
-        await interaction.editReply("Only server admins and the bot developer can grant or revoke access roles.");
+        await interaction.editReply("Only server admins can grant or revoke access roles.");
         return;
       }
       await this.handleAccessCommand(interaction, settings, subcommand, guildId);
@@ -243,7 +243,7 @@ export class DiscordService {
     }
 
     if (!(await this.hasOperationalAccess(interaction, settings))) {
-      await interaction.editReply("This command is limited to server admins, access-granted roles, and the bot developer.");
+      await interaction.editReply("This command is limited to server admins and members with a role granted hacklab access.");
       return;
     }
 
