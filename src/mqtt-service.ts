@@ -18,9 +18,7 @@ export class MqttService {
   private readonly legacyOccupancyTopic: string;
   private readonly legacyOpenHouseTopic: string;
   private readonly ledResponseTopic: string;
-  private readonly printerStateTopic: string;
-  private readonly legacyPrinterStateTopic: string;
-  private readonly printerRemainingTopic: string;
+  private readonly printerReportTopic: string;
   private readonly printerAvailabilityTopic: string;
   private printerStatus: PrinterStatus = { availability: null, state: null, remainingMinutes: null };
 
@@ -34,9 +32,7 @@ export class MqttService {
     this.legacyOccupancyTopic = `${config.topicPrefix}/d6`;
     this.legacyOpenHouseTopic = `${config.topicPrefix}/d7`;
     this.ledResponseTopic = `${config.topicPrefix}/led/status/set`;
-    this.printerStateTopic = `${config.printerTopic}/print/gcode_state`;
-    this.legacyPrinterStateTopic = `${config.printerTopic}/print/state`;
-    this.printerRemainingTopic = `${config.printerTopic}/print/mc_remaining_time`;
+    this.printerReportTopic = config.printerTopic;
     this.printerAvailabilityTopic = `${config.printerTopic}/status`;
   }
 
@@ -50,7 +46,7 @@ export class MqttService {
 
     this.client.on("connect", () => {
       console.info(`Connected to MQTT at ${this.config.mqttUrl}`);
-      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.legacyOccupancyTopic, this.legacyOpenHouseTopic, this.printerStateTopic, this.legacyPrinterStateTopic, this.printerRemainingTopic, this.printerAvailabilityTopic], { qos: 1 }, (error, granted) => {
+      this.client?.subscribe([this.deviceStatusTopic, this.occupancyTopic, this.openHouseTopic, this.legacyOccupancyTopic, this.legacyOpenHouseTopic, this.printerReportTopic, this.printerAvailabilityTopic], { qos: 1 }, (error, granted) => {
         if (error) console.error("Could not subscribe to device topics:", error);
         else {
           const availabilityGrant = granted?.find((grant) => grant.topic === this.printerAvailabilityTopic);
@@ -101,6 +97,30 @@ export class MqttService {
 
   private handleMessage(topic: string, payload: string, retained: boolean): void {
     const value = payload.trim().toUpperCase();
+    if (topic === this.printerReportTopic) {
+      try {
+        const report = JSON.parse(payload) as { print?: { gcode_state?: unknown; mc_remaining_time?: unknown } };
+        const print = report?.print;
+        if (!print || typeof print !== "object") return;
+        let changed = false;
+        if (typeof print.gcode_state === "string") {
+          this.printerStatus = { ...this.printerStatus, state: print.gcode_state.toUpperCase() || "UNKNOWN" };
+          changed = true;
+        }
+        if (print.mc_remaining_time !== undefined) {
+          const minutesText = String(print.mc_remaining_time).trim();
+          this.printerStatus = { ...this.printerStatus, remainingMinutes: /^\d+$/.test(minutesText) ? Number(minutesText) : null };
+          changed = true;
+        }
+        if (changed) {
+          console.info(`Received printer report from ${topic} (retained: ${retained})`);
+          this.callbacks.onPrinterStatus(this.printerStatus, retained);
+        }
+      } catch (error) {
+        console.warn(`Ignoring invalid printer report from ${topic}:`, error);
+      }
+      return;
+    }
     if (topic === this.printerAvailabilityTopic) {
       if (value !== "ONLINE" && value !== "OFFLINE") {
         console.warn(`Ignoring unexpected printer availability: ${value}`);
@@ -113,20 +133,6 @@ export class MqttService {
         remainingMinutes: null,
       };
       this.callbacks.onPrinterAvailability(value.toLowerCase() as "online" | "offline", retained);
-      return;
-    }
-    if (topic === this.printerStateTopic || topic === this.legacyPrinterStateTopic) {
-      const state = value || "UNKNOWN";
-      console.info(`Received printer state ${state} from ${topic} (retained: ${retained})`);
-      this.printerStatus = { ...this.printerStatus, state };
-      this.callbacks.onPrinterStatus(this.printerStatus, retained);
-      return;
-    }
-    if (topic === this.printerRemainingTopic) {
-      const remainingMinutes = /^\d+$/.test(payload.trim()) ? Number(payload.trim()) : null;
-      console.info(`Received printer remaining time ${payload.trim()} from ${topic}; parsed minutes: ${remainingMinutes ?? "unavailable"} (retained: ${retained})`);
-      this.printerStatus = { ...this.printerStatus, remainingMinutes };
-      this.callbacks.onPrinterStatus(this.printerStatus, retained);
       return;
     }
     if (topic === this.deviceStatusTopic) {

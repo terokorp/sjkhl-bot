@@ -75,10 +75,10 @@ For compatibility with older firmware, the bot also subscribes to
 `<topic-prefix>/d6` and `<topic-prefix>/d7` as aliases for `input0` and
 `input1`.
 
-The printer bridge forwards Bambu Lab reports beneath `sjkhacklab/bambulab_a1`
-by default. The bot reads `.../print/gcode_state` and
-`.../print/mc_remaining_time`, plus retained `.../status` printer availability;
-set `PRINTER_MQTT_TOPIC` to the bridge's
+The printer bridge forwards each Bambu Lab report as one JSON message to
+`sjkhacklab/bambulab_a1` by default. The bot extracts `print.gcode_state` and
+`print.mc_remaining_time` from that report and reads retained `.../status`
+printer availability. Set `PRINTER_MQTT_TOPIC` to the bridge's
 `MQTT_TOPIC` value if it differs. `/hacklab printer status` shows the current
 printer state and estimated minutes remaining, or reports the printer offline.
 Use `/hacklab printer notify` in
