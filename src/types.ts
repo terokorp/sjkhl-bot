@@ -21,7 +21,7 @@ export interface GuildSettings {
   openHouseMessageId: string | null;
   openHouseMessageAt: number | null;
   allowedRoleIds: string[];
-  printerSubscribers: Record<string, string>;
+  printerSubscribers: Record<string, Record<string, string>>;
 }
 
 export interface TimingSettings {

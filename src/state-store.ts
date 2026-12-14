@@ -18,7 +18,7 @@ export class StateStore {
   private guilds: Record<string, GuildSettings> = {};
   private timingSettings: TimingSettings = { ...DEFAULT_TIMING_SETTINGS };
 
-  constructor(private readonly filePath: string) {}
+  constructor(private readonly filePath: string, private readonly migrationPrinterId = "default") {}
 
   load(): SavedState {
     try {
@@ -48,9 +48,7 @@ export class StateStore {
             allowedRoleIds: Array.isArray(settings.allowedRoleIds)
               ? settings.allowedRoleIds.filter((roleId): roleId is string => typeof roleId === "string")
               : [],
-            printerSubscribers: settings.printerSubscribers && typeof settings.printerSubscribers === "object"
-              ? Object.fromEntries(Object.entries(settings.printerSubscribers).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
-              : {},
+            printerSubscribers: this.loadPrinterSubscribers(settings.printerSubscribers),
           };
         }
       }
@@ -117,5 +115,22 @@ export class StateStore {
     } catch (error) {
       console.error("Could not save bot state:", error);
     }
+  }
+
+  private loadPrinterSubscribers(value: unknown): Record<string, Record<string, string>> {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    const entries = Object.entries(value);
+    if (entries.every(([, channelId]) => typeof channelId === "string")) {
+      // Upgrade the previous single-printer user -> channel mapping.
+      return { [this.migrationPrinterId]: Object.fromEntries(entries) as Record<string, string> };
+    }
+    const subscribers: Record<string, Record<string, string>> = {};
+    for (const [printerId, users] of entries) {
+      if (!users || typeof users !== "object" || Array.isArray(users)) continue;
+      subscribers[printerId] = Object.fromEntries(
+        Object.entries(users).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      );
+    }
+    return subscribers;
   }
 }

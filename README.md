@@ -29,6 +29,7 @@ separate service classes, while `index.ts` coordinates the application:
 | `src/index.ts` | Core flow: tracks D6 and printer state, starts the services, runs the timer, and sends LED responses |
 | `src/discord-service.ts` | Discord profile, per-server status messages, printer notifications, and slash commands |
 | `src/mqtt-service.ts` | MQTT connection, subscriptions, and LED response publishing |
+| `src/printer-config.ts` | Loads and validates per-printer JSON connection settings |
 | `src/state-store.ts` | Persists occupancy timer, switch timings, server settings, and printer notification subscriptions |
 | `src/config.ts` | Loads and validates environment configuration |
 | `src/types.ts` | Shared occupancy and device status types |
@@ -75,16 +76,57 @@ For compatibility with older firmware, the bot also subscribes to
 `<topic-prefix>/d6` and `<topic-prefix>/d7` as aliases for `input0` and
 `input1`.
 
-The printer bridge forwards each Bambu Lab report as one JSON message to
-`sjkhacklab/bambulab_a1` by default. The bot extracts `print.gcode_state` and
-`print.mc_remaining_time` from that report and reads retained `.../status`
-printer availability. Set `PRINTER_MQTT_TOPIC` to the bridge's
-`MQTT_TOPIC` value if it differs. `/hacklab printer status` shows the current
-printer state and estimated minutes remaining, or reports the printer offline.
-Use `/hacklab printer notify` in
-the channel where you want a ping. It arms one notification for the next print
-completion, then clears automatically; run it again to be pinged for another
-print. Pending notifications persist in the bot's state file.
+Printers are configured as JSON files in `./data/printers` (inside Docker,
+`/app/data/printers` in the mounted `/app/data` volume). Use one JSON file per printer. Direct
+connections make the bot connect to the printer's local MQTT server; bridge
+connections read whole JSON reports from the bot's existing broker connection.
+
+Direct connection example (`data/printers/a1.json`):
+
+```json
+{
+  "enabled": true,
+  "id": "a1",
+  "name": "Bambu Lab A1",
+  "host": "192.168.1.100",
+  "serial": "your-printer-serial",
+  "accessCode": "your-printer-lan-access-code"
+}
+```
+
+Bridge connection example (`data/printers/p1s.json`):
+
+```json
+{
+  "enabled": true,
+  "id": "p1s",
+  "name": "Bambu Lab P1S",
+  "topic": "sjkhacklab/bambulab_p1s"
+}
+```
+
+For bridge entries, `topic` is the report topic the bridge publishes to, and
+the bot reads availability from `<topic>/status`. The bridge and bot must use
+the same remote broker configured by `MQTT_URL`, `MQTT_USERNAME`, and
+`MQTT_PASSWORD`. Direct connections use local MQTT over TLS on port 8883, with
+username `bblp`; the local printer certificate is self-signed. The bot infers
+direct mode when `host`, `serial`, and `accessCode` are all present; otherwise,
+it infers bridge mode when `topic` is present. An explicit `connection` field
+(`direct` or `bridge`) is also accepted to override inference. Keep printer
+JSON files private because they contain LAN access codes. Set `"enabled":
+false` to keep a printer's configuration while preventing the bot from
+connecting to it or showing it in printer commands. The field defaults to
+`true` when omitted. With no enabled printers, the bot continues to run its
+other features without connecting to a printer, and `/hacklab printer` is
+omitted. Restart the bot after changing printer configs so Discord commands
+are refreshed.
+
+Use `/hacklab printer status` to view a printer's state and estimated
+remaining time. When exactly one printer is enabled, the printer option is
+omitted and the bot uses that printer automatically; with multiple printers,
+choose one. `/hacklab printer notify` follows the same selection behavior and
+arms a one-time completion ping in the current channel. Notifications are
+tracked independently for each printer and persist in the bot's state file.
 
 The firmware defaults to the MQTT broker `mqtt.koodaa.net` on port `8883`
 using TLS. Broker credentials and the topic prefix can be changed through the
@@ -135,8 +177,10 @@ Anyone can use `/hacklab printer status` and `/hacklab printer notify`.
 Server admins (Administrator or Manage Server) can grant a role with
 `/hacklab access grant`. Server admins and members with a role granted access
 can use the `/hacklab channel`, `/hacklab openhouse`, and `/hacklab timing`
-commands. Use `/hacklab access revoke` to remove role access. Only server
-admins can grant or revoke roles.
+commands, and `/hacklab empty` to set the shared occupancy to OFF if
+the physical switch was left on. The command follows the configured switch
+delay and cooldown. Use `/hacklab access revoke` to remove role access. Only
+server admins can grant or revoke roles.
 
 Use `/hacklab timing show` to view the switch delay and cooldown. Use
 `/hacklab timing set delay:<seconds> cooldown:<seconds>` to change them; delay

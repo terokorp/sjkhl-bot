@@ -4,13 +4,13 @@ import { MqttService } from "./mqtt-service.js";
 import { StateStore } from "./state-store.js";
 import type { DeviceStatus, Occupancy, StatusSnapshot, TimingSettings } from "./types.js";
 
-const stateStore = new StateStore(config.stateFile);
+const stateStore = new StateStore(config.stateFile, config.migrationPrinterId);
 const savedState = stateStore.load();
 
 let occupancy: Occupancy = config.occupancyButtonEnabled ? savedState.occupancy : null;
 let occupancySince = config.occupancyButtonEnabled ? savedState.occupancySince : null;
 let deviceStatus: DeviceStatus = null;
-let printerState: string | null = null;
+const printerStates = new Map<string, string | null>();
 let pendingOccupancy: Exclude<Occupancy, null> | null = null;
 let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
@@ -37,7 +37,7 @@ const discordService = new DiscordService(config, stateStore, (settings) => {
     clearTimeout(openHouseTimer);
     openHouseTimer = setTimeout(settlePendingOpenHouse, timingSettings.announcementDelaySeconds * 1_000);
   }
-});
+}, config.printers, () => handleOccupancyInput("OFF", false));
 
 let mqttService: MqttService | null = null;
 mqttService = new MqttService(config, {
@@ -47,33 +47,7 @@ mqttService = new MqttService(config, {
     discordService.setStatus(getStatus());
   },
   onOccupancy(state, retained) {
-    if (!config.occupancyButtonEnabled) return;
-    if (retained) {
-      // The retained value initializes the bot after a restart; it is not a
-      // fresh button press and should not be delayed.
-      applyOccupancy(state);
-      refreshLed();
-      discordService.setStatus(getStatus());
-      return;
-    }
-
-    if (state === occupancy) {
-      pendingOccupancy = null;
-      if (pendingTimer) clearTimeout(pendingTimer);
-      pendingTimer = null;
-      refreshLed();
-      return;
-    }
-
-    pendingOccupancy = state;
-    refreshLed();
-
-    if (cooldownTimer) return;
-    if (pendingTimer) clearTimeout(pendingTimer);
-    pendingTimer = setTimeout(() => {
-      pendingTimer = null;
-      commitPendingOccupancy();
-    }, timingSettings.announcementDelaySeconds * 1_000);
+    handleOccupancyInput(state, retained);
   },
   onOpenHouse(state, retained) {
     if (!config.openHouseButtonEnabled) return;
@@ -100,13 +74,15 @@ mqttService = new MqttService(config, {
     if (openHouseTimer) clearTimeout(openHouseTimer);
     openHouseTimer = setTimeout(settlePendingOpenHouse, timingSettings.announcementDelaySeconds * 1_000);
   },
-  onPrinterStatus(status, retained) {
+  onPrinterStatus(printerId, status, retained) {
+    const printerState = printerStates.get(printerId) ?? null;
     const completed = !retained && printerState === "RUNNING" && status.state === "FINISH";
-    printerState = status.state;
-    discordService.setPrinterStatus(status, completed);
+    printerStates.set(printerId, status.state);
+    discordService.setPrinterStatus(printerId, status, completed);
   },
-  onPrinterAvailability(availability) {
-    discordService.setPrinterAvailability(availability);
+  onPrinterAvailability(printerId, availability) {
+    printerStates.set(printerId, null);
+    discordService.setPrinterAvailability(printerId, availability);
   },
 });
 
@@ -120,6 +96,35 @@ function settlePendingOpenHouse(): void {
   discordService.setStatus(getStatus());
   if (settledState === "ON") discordService.announceOpenHouse();
   else discordService.closeOpenHouseAnnouncements();
+}
+
+function handleOccupancyInput(state: Exclude<Occupancy, null>, retained: boolean): void {
+  if (!config.occupancyButtonEnabled) return;
+  if (retained) {
+    // The retained value initializes the bot after a restart; it is not a
+    // fresh button press and should not be delayed.
+    applyOccupancy(state);
+    refreshLed();
+    discordService.setStatus(getStatus());
+    return;
+  }
+
+  if (state === occupancy) {
+    pendingOccupancy = null;
+    if (pendingTimer) clearTimeout(pendingTimer);
+    pendingTimer = null;
+    refreshLed();
+    return;
+  }
+
+  pendingOccupancy = state;
+  refreshLed();
+  if (cooldownTimer) return;
+  if (pendingTimer) clearTimeout(pendingTimer);
+  pendingTimer = setTimeout(() => {
+    pendingTimer = null;
+    commitPendingOccupancy();
+  }, timingSettings.announcementDelaySeconds * 1_000);
 }
 
 function refreshLed(): void {

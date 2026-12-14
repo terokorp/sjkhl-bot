@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { loadPrinterConfigs, type PrinterConfig } from "./printer-config.js";
 
 export interface AppConfig {
   discordToken: string;
@@ -10,7 +11,9 @@ export interface AppConfig {
   mqttUsername: string | undefined;
   mqttPassword: string | undefined;
   topicPrefix: string;
-  printerTopic: string;
+  printerConfigDir: string;
+  printers: PrinterConfig[];
+  migrationPrinterId: string;
   occupiedText: string;
   emptyText: string;
   offlineText: string;
@@ -43,6 +46,9 @@ function colorEnv(name: string, fallback: string): string {
   return value.toUpperCase();
 }
 
+const printerConfigDir = "./data/printers";
+const printers = loadPrinterConfigs(printerConfigDir);
+
 export const config: AppConfig = {
   discordToken: requiredEnv("DISCORD_TOKEN"),
   developerUserId: process.env.DISCORD_DEVELOPER_USER_ID?.trim() || "142658468342530048",
@@ -53,7 +59,9 @@ export const config: AppConfig = {
   mqttUsername: process.env.MQTT_USERNAME,
   mqttPassword: process.env.MQTT_PASSWORD,
   topicPrefix: (process.env.MQTT_TOPIC_PREFIX?.trim() || "sjkhacklab/esp8266").replace(/\/+$/, ""),
-  printerTopic: (process.env.PRINTER_MQTT_TOPIC?.trim() || "sjkhacklab/bambulab_a1").replace(/\/+$/, ""),
+  printerConfigDir,
+  printers,
+  migrationPrinterId: printers[0]?.id ?? "default",
   occupiedText: process.env.PRESENCE_OCCUPIED_TEXT?.trim() || "Hacklab occupied",
   emptyText: process.env.PRESENCE_EMPTY_TEXT?.trim() || "Hacklab empty",
   offlineText: process.env.PRESENCE_OFFLINE_TEXT?.trim() || "Hacklab status unavailable",
@@ -69,5 +77,5 @@ export const config: AppConfig = {
   pendingColor: colorEnv("LED_COLOR_PENDING", "FF0"),
   openHousePendingColor: colorEnv("LED_COLOR_OPENHOUSE_PENDING", "FF0"),
   openHouseColor: colorEnv("LED_COLOR_OPENHOUSE", "FFF"),
-  stateFile: process.env.STATE_FILE?.trim() || "./data/occupancy.json",
+  stateFile: "./data/occupancy.json",
 };

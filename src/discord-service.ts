@@ -10,9 +10,11 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
+  type AutocompleteInteraction,
   type Message,
 } from "discord.js";
 import type { AppConfig } from "./config.js";
+import type { PrinterConfig } from "./printer-config.js";
 import { StateStore } from "./state-store.js";
 import type { GuildSettings, PrinterStatus, StatusSnapshot, TimingSettings } from "./types.js";
 
@@ -24,7 +26,8 @@ interface GuildMessageState {
   lastContent: string;
 }
 
-const hacklabCommand = new SlashCommandBuilder()
+function buildHacklabCommand(printerRequired: boolean, includePrinterCommands: boolean) {
+  const command = new SlashCommandBuilder()
   .setName("hacklab")
   .setDescription("View and configure the hacklab status")
   .setDefaultMemberPermissions(null)
@@ -102,20 +105,38 @@ const hacklabCommand = new SlashCommandBuilder()
     .addSubcommand((subcommand) => subcommand
       .setName("show")
       .setDescription("Show occupancy and how long it has been occupied")))
-  .addSubcommandGroup((group) => group
+  .addSubcommand((subcommand) => subcommand
+    .setName("empty")
+    .setDescription("Set occupancy to off when the physical switch was left on"));
+
+  if (includePrinterCommands) {
+    command.addSubcommandGroup((group) => group
     .setName("printer")
     .setDescription("Check the 3D printer and manage completion notifications")
     .addSubcommand((subcommand) => subcommand
       .setName("status")
-      .setDescription("Show whether the printer is printing and its estimated time left"))
+      .setDescription("Show whether a printer is printing and its estimated time left")
+      .addStringOption((option) => option
+        .setName("printer")
+        .setDescription("Printer to check")
+        .setAutocomplete(true)
+        .setRequired(printerRequired)))
     .addSubcommand((subcommand) => subcommand
       .setName("notify")
-      .setDescription("Get pinged here when a print completes once")));
+      .setDescription("Get pinged here when a print completes once")
+      .addStringOption((option) => option
+        .setName("printer")
+        .setDescription("Printer to watch")
+        .setAutocomplete(true)
+        .setRequired(printerRequired))));
+  }
+  return command;
+}
 
 export class DiscordService {
   private readonly client = new Client({ intents: [GatewayIntentBits.Guilds] });
   private status: StatusSnapshot = { occupancy: null, openHouse: null, deviceStatus: null, occupancySince: null };
-  private printerStatus: PrinterStatus = { availability: null, state: null, remainingMinutes: null };
+  private readonly printerStatuses = new Map<string, PrinterStatus>();
   private readonly guildMessages = new Map<string, GuildMessageState>();
   private readonly channelUpdates = new Map<string, Promise<void>>();
   private readonly openHouseCleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -127,13 +148,18 @@ export class DiscordService {
     private readonly config: AppConfig,
     private readonly stateStore: StateStore,
     private readonly onTimingSettingsChanged: (settings: TimingSettings) => void,
+    private readonly printers: PrinterConfig[],
+    private readonly onOccupancyOffRequested: () => void,
   ) {
+    for (const printer of printers) this.printerStatuses.set(printer.id, { availability: null, state: null, remainingMinutes: null });
     this.client.once(Events.ClientReady, (readyClient) => {
       void this.onReady(readyClient.user.tag);
     });
     this.client.on(Events.InteractionCreate, (interaction) => {
       if (interaction.isChatInputCommand() && interaction.commandName === "hacklab") {
         void this.handleCommand(interaction);
+      } else if (interaction.isAutocomplete() && interaction.commandName === "hacklab") {
+        void this.handleAutocomplete(interaction);
       }
     });
     this.client.on(Events.Error, (error) => console.error("Discord client error:", error));
@@ -152,13 +178,13 @@ export class DiscordService {
     for (const guildId of this.stateStore.getConfiguredGuildIds()) this.queueGuildUpdate(guildId);
   }
 
-  setPrinterStatus(status: PrinterStatus, completed: boolean): void {
-    this.printerStatus = status;
-    if (completed) void this.announcePrintComplete();
+  setPrinterStatus(printerId: string, status: PrinterStatus, completed: boolean): void {
+    this.printerStatuses.set(printerId, status);
+    if (completed) void this.announcePrintComplete(printerId);
   }
 
-  setPrinterAvailability(availability: "online" | "offline"): void {
-    this.printerStatus = { availability, state: null, remainingMinutes: null };
+  setPrinterAvailability(printerId: string, availability: "online" | "offline"): void {
+    this.printerStatuses.set(printerId, { availability, state: null, remainingMinutes: null });
   }
 
   close(): void {
@@ -206,7 +232,9 @@ export class DiscordService {
     console.info(`Invite the bot: https://discord.com/oauth2/authorize?client_id=${this.client.application?.id}&scope=bot%20applications.commands&permissions=${invitePermissions}`);
 
     try {
-      await this.client.application?.commands.set([hacklabCommand.toJSON()]);
+      await this.client.application?.commands.set([
+        buildHacklabCommand(this.printers.length > 1, this.printers.length > 0).toJSON(),
+      ]);
       console.info("Registered /hacklab commands");
     } catch (error) {
       console.error("Could not register /hacklab commands:", error);
@@ -223,7 +251,7 @@ export class DiscordService {
     }
     await interaction.deferReply({ ephemeral: true });
 
-    const group = interaction.options.getSubcommandGroup(true);
+    const group = interaction.options.getSubcommandGroup(false);
     const subcommand = interaction.options.getSubcommand(true);
     const guildId = interaction.guild.id;
     const settings = this.stateStore.getGuildSettings(guildId);
@@ -238,7 +266,9 @@ export class DiscordService {
     }
 
     if (group === "printer") {
-      await this.handlePrinterCommand(interaction, subcommand, guildId, settings);
+      const selectedPrinterId = interaction.options.getString("printer");
+      const printerId = selectedPrinterId ?? (this.printers.length === 1 ? this.printers[0]?.id : undefined);
+      await this.handlePrinterCommand(interaction, subcommand, guildId, settings, printerId);
       return;
     }
 
@@ -253,6 +283,9 @@ export class DiscordService {
       await this.handleOpenHouseCommand(interaction, settings, subcommand, guildId);
     } else if (group === "status" && subcommand === "show") {
       await interaction.editReply(this.renderStatusSummary());
+    } else if (group === null && subcommand === "empty") {
+      this.onOccupancyOffRequested();
+      await interaction.editReply("Occupancy set to OFF.");
     } else if (group === "timing") {
       if (subcommand === "show") {
         const timing = this.stateStore.getTimingSettings();
@@ -274,51 +307,81 @@ export class DiscordService {
     subcommand: string,
     guildId: string,
     settings: GuildSettings,
+    printerId: string | undefined,
   ): Promise<void> {
+    if (this.printers.length === 0) {
+      await interaction.editReply("No printers are configured yet.");
+      return;
+    }
+    if (!printerId) {
+      await interaction.editReply("Choose a printer to continue.");
+      return;
+    }
+    const printer = this.printers.find((item) => item.id === printerId);
+    if (!printer) {
+      await interaction.editReply("That printer is no longer configured. Choose a configured printer and try again.");
+      return;
+    }
     if (subcommand === "status") {
-      const state = this.printerStatus.state;
-      console.info(`Printer status requested in guild ${guildId}: availability=${this.printerStatus.availability ?? "unknown"}, state=${state ?? "unknown"}, remainingMinutes=${this.printerStatus.remainingMinutes ?? "unknown"}`);
-      if (this.printerStatus.availability === "offline") {
-        await interaction.editReply("The printer is offline.");
-      } else if (this.printerStatus.availability === null) {
-        await interaction.editReply("Printer availability has not arrived yet.");
+      const status = this.printerStatuses.get(printerId) ?? { availability: null, state: null, remainingMinutes: null };
+      const state = status.state;
+      console.info(`Printer status requested in guild ${guildId}: printer=${printer.name}, availability=${status.availability ?? "unknown"}, state=${state ?? "unknown"}, remainingMinutes=${status.remainingMinutes ?? "unknown"}`);
+      if (status.availability === "offline") {
+        await interaction.editReply(`${printer.name} is offline.`);
+      } else if (status.availability === null) {
+        await interaction.editReply(`${printer.name} availability has not arrived yet.`);
       } else if (!state) {
-        await interaction.editReply("Printer status has not arrived yet.");
+        await interaction.editReply(`${printer.name} status has not arrived yet.`);
       } else if (state === "RUNNING") {
-        const remaining = this.printerStatus.remainingMinutes;
+        const remaining = status.remainingMinutes;
         await interaction.editReply(remaining === null
-          ? "The printer is printing; remaining time is not available yet."
-          : `The printer is printing. Estimated time left: ${this.formatDuration(remaining)}.`);
+          ? `${printer.name} is printing; remaining time is not available yet.`
+          : `${printer.name} is printing. Estimated time left: ${this.formatDuration(remaining)}.`);
       } else {
-        await interaction.editReply(`The printer is not printing (state: ${state.toLowerCase()}).`);
+        await interaction.editReply(`${printer.name} is not printing (state: ${state.toLowerCase()}).`);
       }
       return;
     }
 
-    const subscribers = { ...settings.printerSubscribers, [interaction.user.id]: interaction.channelId };
+    const subscribers = { ...settings.printerSubscribers };
+    subscribers[printerId] = { ...(subscribers[printerId] ?? {}), [interaction.user.id]: interaction.channelId ?? "" };
     this.stateStore.saveGuildSettings(guildId, { ...settings, printerSubscribers: subscribers });
-    await interaction.editReply(`You’ll be pinged once in <#${interaction.channelId}> when a print completes. Run /hacklab printer notify again for another print.`);
+    await interaction.editReply(`You’ll be pinged once in <#${interaction.channelId}> when ${printer.name} finishes a print. Run /hacklab printer notify again for another print.`);
   }
 
-  private async announcePrintComplete(): Promise<void> {
+  private async handleAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
+    const focused = interaction.options.getFocused().toLowerCase();
+    const choices = this.printers
+      .filter((printer) => printer.name.toLowerCase().includes(focused) || printer.id.includes(focused))
+      .slice(0, 25)
+      .map((printer) => ({ name: `${printer.name} (${printer.id})`.slice(0, 100), value: printer.id }));
+    await interaction.respond(choices);
+  }
+
+  private async announcePrintComplete(printerId: string): Promise<void> {
+    const printer = this.printers.find((item) => item.id === printerId);
+    if (!printer) return;
     for (const guildId of this.stateStore.getGuildIds()) {
       const settings = this.stateStore.getGuildSettings(guildId);
+      const printerSubscribers = settings.printerSubscribers[printerId] ?? {};
       const byChannel = new Map<string, string[]>();
-      for (const [userId, channelId] of Object.entries(settings.printerSubscribers)) {
+      for (const [userId, channelId] of Object.entries(printerSubscribers)) {
         const users = byChannel.get(channelId) ?? [];
         users.push(userId);
         byChannel.set(channelId, users);
       }
-      if (Object.keys(settings.printerSubscribers).length) {
+      if (Object.keys(printerSubscribers).length) {
         // Consume one-shot notifications before sending so reconnects or a
         // repeated completion message cannot ping the same users twice.
-        this.stateStore.saveGuildSettings(guildId, { ...settings, printerSubscribers: {} });
+        const remainingSubscribers = { ...settings.printerSubscribers };
+        delete remainingSubscribers[printerId];
+        this.stateStore.saveGuildSettings(guildId, { ...settings, printerSubscribers: remainingSubscribers });
       }
       for (const [channelId, userIds] of byChannel) {
         try {
           const channel = await this.client.channels.fetch(channelId);
           if (channel instanceof BaseGuildTextChannel) {
-            await channel.send({ content: `🏁 Print completed! ${userIds.map((id) => `<@${id}>`).join(" ")}`, allowedMentions: { users: userIds } });
+            await channel.send({ content: `🏁 ${printer.name} print completed! ${userIds.map((id) => `<@${id}>`).join(" ")}`, allowedMentions: { users: userIds } });
           }
         } catch (error) {
           console.error(`Could not announce print completion in channel ${channelId}:`, error);

@@ -9,6 +9,5 @@ services:
       - .env
     environment:
       NODE_ENV: production
-      STATE_FILE: /app/data/occupancy.json
     volumes:
       - ./data:/app/data
