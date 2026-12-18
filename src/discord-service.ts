@@ -7,6 +7,7 @@ import {
   Events,
   GatewayIntentBits,
   InteractionContextType,
+  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
@@ -246,10 +247,10 @@ export class DiscordService {
 
   private async handleCommand(interaction: ChatInputCommandInteraction): Promise<void> {
     if (!interaction.inGuild() || !interaction.guild) {
-      await interaction.reply({ content: "Use this command in a server.", ephemeral: true });
+      await interaction.reply({ content: "Use this command in a server.", flags: MessageFlags.Ephemeral });
       return;
     }
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const group = interaction.options.getSubcommandGroup(false);
     const subcommand = interaction.options.getSubcommand(true);
