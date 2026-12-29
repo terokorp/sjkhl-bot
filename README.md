@@ -427,3 +427,13 @@ branch and stores runtime data in a local `./data` directory.
 Available scripts are `npm run dev`, `npm run build`, `npm start`, and
 `npm run watch`.
 
+## License
+
+Built at SJK Hacklab. We encourage other labs to adapt this project, share
+what they learn, and contribute improvements.
+
+The Discord bot and ESP8266 firmware are licensed under the
+[GNU Affero General Public License](LICENSE), version 3 or, at your option,
+any later version (`AGPL-3.0-or-later`). Third-party components retain their
+own licenses.
+

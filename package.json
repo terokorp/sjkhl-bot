@@ -14,7 +14,7 @@
     "type": "git",
     "url": "git+https://github.com/terokorp/sjk-makespace-bot.git"
   },
-  "license": "ISC",
+  "license": "AGPL-3.0-or-later",
   "author": "Tero Korpela",
   "type": "module",
   "main": "index.js",
