@@ -1,0 +1,7 @@
+modl       # Loop until an exit is requested.
+allFFFF00  # Set every selected LED to yellow.
+sle500     # Display yellow for half a second.
+clr        # Stage black for all selected LEDs.
+sle500     # Keep the LEDs off for half a second.
+ext        # Honor a pending exit at the end of the cycle.
+jmp0001    # Return to the yellow frame.

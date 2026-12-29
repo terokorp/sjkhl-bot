@@ -1,0 +1,7 @@
+modn       # Play once over the current display, then restore it.
+all00BFFF  # Stage a sky-blue flash on the selected LEDs.
+sle150     # Show the first flash for 150 ms.
+clr        # Stage a dark gap between flashes.
+sle100     # Keep the LEDs dark for 100 ms.
+all00BFFF  # Stage the second sky-blue flash.
+sle150     # Show it for 150 ms, then reveal the previous mode.

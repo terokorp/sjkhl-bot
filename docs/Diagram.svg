@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="730" viewBox="0 0 1200 730">
+<rect width="1200" height="730" fill="white"/>
+<text x="600" y="52" text-anchor="middle" font-family="Arial" font-size="34" font-weight="700" fill="#152f46">SJK Hacklab switch panel</text>
+<text x="600" y="86" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#50667a">ESP8266   /   Two wall switches   /   Three WS2812D-F8 LEDs</text>
+<rect x="40" y="135" width="210" height="145" rx="12" fill="#f4f8fa" stroke="#152f46" stroke-width="2"/>
+<text x="145" y="177" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#152f46">DC supply</text>
+<text x="145" y="209" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#152f46">Buck converter</text>
+<text x="145" y="244" text-anchor="middle" font-family="Arial" font-size="20" font-weight="700" fill="#cd3948">5 V output</text>
+<path d="M250 162 H1110" stroke="#cd3948" stroke-width="4" fill="none"/>
+<path d="M250 254 H290 V582 M85 582 H1110" stroke="#50667a" stroke-width="4" fill="none"/>
+<rect x="340" y="263" width="210" height="245" rx="12" fill="#152f46" stroke="#152f46" stroke-width="2"/>
+<text x="445" y="305" text-anchor="middle" font-family="Arial" font-size="19" font-weight="400" fill="white">5 V</text>
+<text x="445" y="354" text-anchor="middle" font-family="Arial" font-size="29" font-weight="700" fill="white">D1 mini</text>
+<text x="445" y="383" text-anchor="middle" font-family="Arial" font-size="17" font-weight="400" fill="white">ESP8266</text>
+<path d="M445 162 V263" stroke="#cd3948" stroke-width="4" fill="none"/>
+<circle cx="445" cy="162" r="6" fill="#cd3948"/>
+<path d="M445 508 V582" stroke="#50667a" stroke-width="4" fill="none"/>
+<circle cx="445" cy="582" r="6" fill="#50667a"/>
+<text x="445" y="487" text-anchor="middle" font-family="Arial" font-size="18" font-weight="400" fill="white">GND</text>
+<text x="373" y="420" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="white">D6</text>
+<path d="M340 414 H85 v20" stroke="#664cbd" stroke-width="4" fill="none"/>
+<circle cx="85" cy="434" r="6" fill="#664cbd"/>
+<path d="M85 434 l-25 34" stroke="#664cbd" stroke-width="4" fill="none"/>
+<circle cx="85" cy="478" r="6" fill="#50667a"/>
+<path d="M85 478 V582" stroke="#50667a" stroke-width="4" fill="none"/>
+<circle cx="85" cy="582" r="6" fill="#50667a"/>
+<text x="138" y="459" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#664cbd">Private</text>
+<text x="373" y="476" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="white">D7</text>
+<path d="M340 470 H230 v20" stroke="#664cbd" stroke-width="4" fill="none"/>
+<circle cx="230" cy="490" r="6" fill="#664cbd"/>
+<path d="M230 490 l-25 34" stroke="#664cbd" stroke-width="4" fill="none"/>
+<circle cx="230" cy="534" r="6" fill="#50667a"/>
+<path d="M230 534 V582" stroke="#50667a" stroke-width="4" fill="none"/>
+<circle cx="230" cy="582" r="6" fill="#50667a"/>
+<text x="163" y="516" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#664cbd">Public</text>
+<text x="375" y="312" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="white">3V3</text>
+<path d="M85 331 V306 H340 M230 306 V331" fill="none" stroke="#b65a00" stroke-width="4"/>
+<circle cx="230" cy="306" r="6" fill="#b65a00"/>
+<rect x="76" y="331" width="18" height="51" fill="white" stroke="#152f46" stroke-width="3"/>
+<rect x="221" y="331" width="18" height="51" fill="white" stroke="#152f46" stroke-width="3"/>
+<text x="42" y="363" text-anchor="middle" font-family="Arial" font-size="18" fill="#152f46">10 kΩ</text>
+<text x="183" y="363" text-anchor="middle" font-family="Arial" font-size="18" fill="#152f46">10 kΩ</text>
+<path d="M230 403 V425" stroke="white" stroke-width="12" fill="none"/>
+<path d="M85 382 V414 M230 382 V470" stroke="#664cbd" stroke-width="4" fill="none"/>
+<circle cx="85" cy="414" r="6" fill="#664cbd"/>
+<circle cx="230" cy="470" r="6" fill="#664cbd"/>
+<text x="516" y="420" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="white">D5</text>
+<path d="M685 162 V288" stroke="#cd3948" stroke-width="4" fill="none"/>
+<circle cx="685" cy="162" r="6" fill="#cd3948"/>
+<path d="M685 498 V582" stroke="#50667a" stroke-width="4" fill="none"/>
+<circle cx="685" cy="582" r="6" fill="#50667a"/>
+<rect x="620" y="288" width="130" height="210" rx="12" fill="#f4f8fa" stroke="#c7d7de" stroke-width="2"/>
+<text x="685" y="318" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#cd3948">5 V</text>
+<text x="685" y="365" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#152f46">LED 0</text>
+<text x="648" y="420" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#007f76">IN</text>
+<text x="717" y="420" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#007f76">OUT</text>
+<text x="685" y="480" text-anchor="middle" font-family="Arial" font-size="17" font-weight="700" fill="#50667a">GND</text>
+<path d="M550 414 H619" stroke="#007f76" stroke-width="4" fill="none"/>
+<path d="M605 406 l12 8 -12 8" stroke="#007f76" stroke-width="4" fill="none"/>
+<path d="M870 162 V288" stroke="#cd3948" stroke-width="4" fill="none"/>
+<circle cx="870" cy="162" r="6" fill="#cd3948"/>
+<path d="M870 498 V582" stroke="#50667a" stroke-width="4" fill="none"/>
+<circle cx="870" cy="582" r="6" fill="#50667a"/>
+<rect x="805" y="288" width="130" height="210" rx="12" fill="#f4f8fa" stroke="#c7d7de" stroke-width="2"/>
+<text x="870" y="318" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#cd3948">5 V</text>
+<text x="870" y="365" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#152f46">LED 1</text>
+<text x="833" y="420" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#007f76">IN</text>
+<text x="902" y="420" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#007f76">OUT</text>
+<text x="870" y="480" text-anchor="middle" font-family="Arial" font-size="17" font-weight="700" fill="#50667a">GND</text>
+<path d="M750 414 H804" stroke="#007f76" stroke-width="4" fill="none"/>
+<path d="M790 406 l12 8 -12 8" stroke="#007f76" stroke-width="4" fill="none"/>
+<path d="M1055 162 V288" stroke="#cd3948" stroke-width="4" fill="none"/>
+<circle cx="1055" cy="162" r="6" fill="#cd3948"/>
+<path d="M1055 498 V582" stroke="#50667a" stroke-width="4" fill="none"/>
+<circle cx="1055" cy="582" r="6" fill="#50667a"/>
+<rect x="990" y="288" width="130" height="210" rx="12" fill="#f4f8fa" stroke="#c7d7de" stroke-width="2"/>
+<text x="1055" y="318" text-anchor="middle" font-family="Arial" font-size="18" font-weight="700" fill="#cd3948">5 V</text>
+<text x="1055" y="365" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#152f46">LED 2</text>
+<text x="1018" y="420" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#007f76">IN</text>
+<text x="1087" y="420" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#007f76">OUT</text>
+<text x="1055" y="480" text-anchor="middle" font-family="Arial" font-size="17" font-weight="700" fill="#50667a">GND</text>
+<path d="M935 414 H989" stroke="#007f76" stroke-width="4" fill="none"/>
+<path d="M975 406 l12 8 -12 8" stroke="#007f76" stroke-width="4" fill="none"/>
+<text x="1147" y="169" text-anchor="middle" font-family="Arial" font-size="20" font-weight="700" fill="#cd3948">5 V</text>
+<text x="1150" y="589" text-anchor="middle" font-family="Arial" font-size="19" font-weight="700" fill="#50667a">GND</text>
+<circle cx="290" cy="582" r="6" fill="#50667a"/>
+<text x="1055" y="450" text-anchor="middle" font-family="Arial" font-size="14" font-weight="400" fill="#50667a">Unused output</text>
+<rect x="38" y="625" width="1124" height="72" rx="12" fill="#f4f8fa" stroke="#f4f8fa" stroke-width="2"/>
+<path d="M95 661 h42" stroke="#cd3948" stroke-width="6" fill="none"/>
+<text x="224" y="668" text-anchor="middle" font-family="Arial" font-size="20" font-weight="700" fill="#152f46">5 V supply</text>
+<path d="M372 661 h42" stroke="#50667a" stroke-width="6" fill="none"/>
+<text x="501" y="668" text-anchor="middle" font-family="Arial" font-size="20" font-weight="700" fill="#152f46">Ground</text>
+<path d="M649 661 h42" stroke="#664cbd" stroke-width="6" fill="none"/>
+<text x="778" y="668" text-anchor="middle" font-family="Arial" font-size="20" font-weight="700" fill="#152f46">Switch inputs</text>
+<path d="M926 661 h42" stroke="#007f76" stroke-width="6" fill="none"/>
+<text x="1055" y="668" text-anchor="middle" font-family="Arial" font-size="20" font-weight="700" fill="#152f46">LED data</text>
+</svg>

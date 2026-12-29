@@ -70,7 +70,8 @@ publishes:
 | `sjkhacklab/esp8266/input1` | Input 1 (D7) open house state: retained `ON` or `OFF` |
 | `sjkhacklab/esp8266/status` | ESP MQTT connection status: retained `online` or `offline` |
 | `sjkhacklab/esp8266/led/status/set` | Bot response: set all three status LED colors together |
-| `sjkhacklab/esp8266/led/1/set` through `/led/3/set` | Set an individual LED color |
+| `sjkhacklab/esp8266/led/0/set` through `/led/2/set` | Control one LED |
+| `sjkhacklab/esp8266/led/all/set` | Control all three LEDs |
 
 For compatibility with older firmware, the bot also subscribes to
 `<topic-prefix>/d6` and `<topic-prefix>/d7` as aliases for `input0` and
@@ -188,8 +189,8 @@ accepts 0–300 seconds and cooldown accepts 0–3600 seconds. These timings app
 to the shared physical switch across all servers and persist in the bot's state
 file. The pending LED color is set with `LED_COLOR_PENDING` in `.env` (default
 `FF0`, yellow). D7's delay color is set with `LED_COLOR_OPENHOUSE_PENDING`
-(default `00F`, blue), and its settled ON color is set with
-`LED_COLOR_OPENHOUSE` (also default `00F`).
+(default `FF0`, yellow), and its settled ON color is set with
+`LED_COLOR_OPENHOUSE` (default `FFF`, white).
 
 Command access is checked by the bot. Unauthorized users receive an ephemeral
 denial even if the command appears in their slash-command picker.
@@ -201,32 +202,106 @@ message ID and occupancy timer after a restart.
 
 ### WS2812D-F8 status indicator
 
-The firmware uses the first three LEDs in the eight-pixel WS2812D-F8 as
-remotely controlled indicators; the other five remain off. Connect the LED
-data-in pin to ESP8266 D5, and connect the LED ground and ESP8266 ground
-together. Install the `Adafruit NeoPixel` Arduino library in addition to
-`PubSubClient`.
+The Hacklab button has **three LEDs** on D5 with a shared ground.
+Publish one **non-retained** command to `<topic-prefix>/led/<target>/set`.
+Both `status` and `all` select all three LEDs on this board. MQTT targets
+`0`, `1` and `2` correspond to group pattern indices `00`, `01` and `02`.
+The middle LED is index `01` in a group and MQTT target `1`. When upgrading from one-based topics, subtract one from each individual LED number.
 
-Publish a color to `<topic-prefix>/led/status/set` to set all three LEDs to
-the same color. To control them separately, publish to
-`<topic-prefix>/led/1/set`, `/led/2/set`, or `/led/3/set` (LEDs are numbered
-from 1). Three-digit HTML shorthand and six-digit RGB hex are accepted, with
-an optional leading `#`:
+For other boards, set `HACKLAB_LED_COUNT` in [LedControl.h](HacklabButtons/LedControl.h)
+or pass a build flag such as `-DHACKLAB_LED_COUNT=8` to all C++ compilation units.
+The firmware supports 1–8 LEDs. The `all` target covers the full strip,
+`status` covers up to the first three LEDs, and individual topics run from
+`0` through `HACKLAB_LED_COUNT - 1`. See the [pattern guide](HacklabButtons/data/patterns/README.md)
+for examples.
 
-| Payload | Color |
+| Example topic suffix | Payload | Result |
+| --- | --- | --- |
+| `led/status/set` | `0F0` | Solid green on LEDs 0–2 |
+| `led/1/set` | `blink FF8000 500` | LED 1 alternates orange and off every 500 ms |
+| `led/all/set` | `setcolor #0000FF` | Solid blue across the strip |
+| `led/status/set` | `set pending` | Blink yellow, 500 ms on and 500 ms off |
+| `led/status/set` | `set occupied` | Steady green |
+| `led/status/set` | `set empty` | Steady dim red |
+| `led/status/set` | `set openhouse` | Steady white |
+| `led/status/set` | `set notify` | Flash sky blue twice, then return to the previous display |
+| `led/1/set` | `stop` | Freeze LED 1 at its displayed color |
+| `led/status/set` | `exit` | Request a pattern exit according to its mode |
+| `led/all/set` | `off` | Stop playback and clear the strip |
+
+Colors accept three or six hex digits with an optional leading `#`.
+The built-in `blink` interval is 1–65535 ms per phase. A new command
+takes over only its target. Other LEDs keep their original pattern timing
+and positions. Invalid commands and missing or malformed patterns leave
+the current display running.
+
+The bot still responds to D6 with solid green for occupied and red for empty
+by default. Either debounced input change clears LEDs 0–2. Wi-Fi or MQTT loss
+stops playback and clears all three LEDs. Retained LED commands could replay
+stale status on reconnect.
+
+#### Buffered patterns
+
+Built-in colors and blinking require no pattern files. For named patterns,
+install the files from [the sketch data folder](HacklabButtons/data/patterns)
+under `/patterns/` on LittleFS. **Uploading a complete filesystem image
+replaces the saved /config.txt too.** Preserve that file or be ready to
+reconfigure over serial. MQTT selects local files by name without the
+extension (1–32 letters, digits, underscores or hyphens).
+
+The named status patterns use fixed colors from `.env.example`. Changes to the
+bot's color settings do not update the files. For example, `set occupied` runs:
+
+```text
+mods       # Run once and leave the final color on display.
+all00FF00  # Set every LED in the target to green for occupied.
+shw        # Display all selected LEDs together.
+```
+
+Pattern addresses start at
+hex `00` relative to the original target. On `led/1/set`, address `00`
+means LED 1 and writes to other addresses are ignored. Use `all` for a
+pattern that fills any target size, as in [blink.txt](HacklabButtons/data/patterns/blink.txt).
+
+| Instruction | Effect |
 | --- | --- |
-| `F00` or `#F00` | Red |
-| `0F0` | Green |
-| `00F` | Blue |
-| `FF8000` | Orange |
+| `set01FFFF00` | Stage yellow at relative address 01. Append more six-digit colors for consecutive LEDs. |
+| `allFF0000`, `clr` | Stage red or black on all owned LEDs |
+| `shw` | Commit this pattern's frame and yield until the next loop |
+| `sle500` | Commit and wait 500 ms without blocking other patterns |
+| `jmp0001` | Jump to decimal instruction index 1, the second instruction, without committing |
+| `modl`, `ext` | Loop (default) and honor an exit request at `ext` |
+| `modi` | Loop and honor exit immediately |
+| `mods` | Run once and commit pending changes at the end |
+| `modn` | Run once over the current display and reveal it again at the end |
 
-The ESP subscribes to these topics after connecting to MQTT. The bot responds
-to D6 `ON` with the configurable occupied color (default green, `0F0`) and
-`OFF` with the empty color (default red, `F00`). It publishes without the MQTT
-retain flag: the LED clears whenever the debounced D6 switch state changes or
-the ESP detects a Wi-Fi/MQTT disconnect, and lights again after a fresh server
-response. Retained colors could replay an old response after reconnect. Invalid
-payloads are ignored and reported on the serial console.
+#### Temporary notifications
+
+Start a notification file with `modn` and use `sle` to hold each visible
+frame, including the last one. At end of file the notification disappears.
+The [notify.txt example](HacklabButtons/data/patterns/notify.txt) lasts
+400 ms. Send `set notify` to `led/1/set` to flash just the second LED.
+Any underlying animation keeps running so the LED rejoins its group in sync.
+Use only one mode instruction in a notification. Backward jumps and jumps
+to the current instruction are rejected to prevent endless notifications.
+
+Each LED can show one notification at a time. A newer notification replaces
+the previous one on overlapping LEDs. Send `exit` to dismiss it early, or
+`stop` to freeze the visible color and cancel both layers. A regular color
+or pattern command replaces both layers on its target.
+
+Blank lines and `#` comments do not count toward jump indices. Loops need
+a `shw` or `sle` to display changes. Each pattern runs up to 32 instructions
+per loop. The strip receives at most one update per loop, combining only
+committed changes. Limits are 8 KiB per file, 127 bytes per line before LF
+and 128 compiled instructions (each packed color counts as one write).
+
+Run the host tests from the repository root with a C++11 compiler:
+
+```sh
+g++ -std=c++11 tests/led_control.cpp HacklabButtons/LedControl.cpp -o led-check
+./led-check
+```
 
 ## ESP8266 setup
 
@@ -236,32 +311,80 @@ installed. The sketch uses `ESP8266WiFi`, `WiFiClientSecureBearSSL`,
 the correct ESP8266 board and serial port, upload the sketch, then open Serial
 Monitor at **115200 baud** with a newline line ending.
 
-On startup, the board checks LittleFS for saved settings. If no Wi-Fi network
-is saved, serial setup stays open. If settings already exist, send `CONFIG`
-within the first 8 seconds after reset to enter setup mode. Enter one command
-per line:
+MQTT requires [cert.pem](HacklabButtons/data/cert.pem) at `/cert.pem` on
+LittleFS. The supplied file contains ISRG Root X1. Upload the contents of
+`HacklabButtons/data` to LittleFS before configuring a new board. On an
+existing board, preserve `/config.txt` before replacing the filesystem image.
+
+To change the broker's trusted CA, replace `/cert.pem` with the appropriate
+PEM certificate and restart the board. No firmware rebuild is needed.
+If the file is missing, empty or unreadable by BearSSL, the board reports
+the error over serial and leaves MQTT disabled until restart.
+
+### Serial AT commands
+
+Device configuration is serial-only. This includes Wi-Fi credentials, MQTT
+broker settings and the topic prefix. The board publishes both button states
+over MQTT and accepts LED colors over MQTT. It never interprets MQTT payloads
+as serial commands.
+
+Send one uppercase command per line (maximum 255 bytes). The following
+commands work during startup and normal operation. Each command
+ends with `OK` or `ERROR`. The board does not echo credentials.
+
+| Command | Action |
+| --- | --- |
+| `AT` | Check serial communication |
+| `AT+HELP` | List commands |
+| `AT+SHOW` or `AT+CONFIG?` | Show numbered networks and MQTT settings without passwords |
+| `AT+GMR` | Show firmware version |
+| `AT+CAPABILITIES` | Report Wi-Fi support |
+| `AT+WIFISCAN` | List nearby networks, one `+WIFISCAN:` line per SSID |
+| `AT+WIFICONNECT="My Network","my password"` | Connect and save settings on success |
+| `AT+RST` | Restart the board |
+
+During the startup window, an AT command keeps setup open until a successful
+`AT+WIFICONNECT`, `AT+START` or reset. Use `""` for an open network's password.
+A successful connection reports the IP address, updates the matching SSID
+or adds a network to the end of the five-entry list, and saves all current
+settings, including pending MQTT edits. A failed connection leaves saved
+credentials unchanged.
+
+Scanning and connecting pause button polling. Connecting interrupts the
+current MQTT session and can take up to 10 seconds per attempt.
+
+### Manual setup and MQTT settings
+
+These AT commands replace the old plain-text setup commands. To edit settings
+on a running board, send `AT+RST`, then `AT+CONFIG` within eight seconds.
+Without saved networks, boot setup stays open automatically.
 
 ```text
-ADD WIFI MakerSpaceStation|your-wifi-password
-ADD WIFI Another Network|another-password
-SET MQTT HOST mqtt.koodaa.net
-SET MQTT PORT 8883
-SET MQTT USER upload
-SET MQTT PASSWORD your-mqtt-password
-SET TOPIC PREFIX sjkhacklab/esp8266
-SHOW
-SAVE
-START
+AT+CONFIG
+AT+WIFIADD="MakerSpaceStation","your-wifi-password"
+AT+WIFIADD="Another Network","another-password"
+AT+MQTTHOST=mqtt.koodaa.net
+AT+MQTTPORT=8883
+AT+MQTTUSER=upload
+AT+MQTTPASSWORD=your-mqtt-password
+AT+MQTTROOT=sjkhacklab/esp8266
+AT+SHOW
+AT+SAVE
+AT+START
 ```
 
-`ADD WIFI <ssid>|<password>` adds a network; up to five can be saved. For an
-open Wi-Fi network, leave the password empty after the `|`. The ESP tries the
+`AT+WIFIADD` stages a network or updates an existing SSID without connecting.
+Use `AT+WIFIREMOVE=2` to remove the second entry shown by `AT+SHOW`.
+Up to five networks can be saved. The ESP tries the
 saved networks in order, waiting up to 15 seconds for each, and repeats the
-list until it connects. Use `SHOW` to see the saved SSIDs and their list
-numbers; passwords are hidden. Remove a network with `REMOVE WIFI <number>`.
+list until it connects.
 
-`SAVE` writes the Wi-Fi and MQTT settings to LittleFS. `START` leaves setup and
-continues normal operation. Existing single-network settings are still read
+Enter MQTT values without quotes. Use `AT+MQTTPASSWORD=` to clear the
+password. The port must be 1–65535. The topic root cannot contain MQTT
+wildcards. Trailing slashes are removed.
+
+`AT+SAVE` writes all settings to LittleFS. `AT+START` begins normal operation
+without saving. Existing single-network settings are still read
 and are converted to the current settings format on the next save. The
 settings file is stored on the device and is not encrypted at rest.
 

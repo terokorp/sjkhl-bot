@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="710" viewBox="0 0 880 710">
+<rect width="880" height="710" fill="white"/>
+<text x="440" y="52" text-anchor="middle" font-family="Arial" font-size="34" font-weight="700" fill="#152f46">WS2812D-F8</text>
+<text x="440" y="86" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#50667a">Lead identification   /   Longest lead on the left</text>
+<path d="M320 302 V499" stroke="#152f46" stroke-width="8" fill="none"/>
+<path d="M320 499 L125 555 V580" stroke="#007f76" stroke-width="3" fill="none"/>
+<circle cx="320" cy="499" r="8" fill="#007f76"/>
+<rect x="31" y="580" width="188" height="100" rx="12" fill="#f4f8fa" stroke="#f4f8fa" stroke-width="2"/>
+<text x="125" y="617" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#007f76">1   DOUT</text>
+<text x="125" y="653" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#152f46">Data out</text>
+<path d="M400 302 V455" stroke="#152f46" stroke-width="8" fill="none"/>
+<path d="M400 455 L335 555 V580" stroke="#cd3948" stroke-width="3" fill="none"/>
+<circle cx="400" cy="455" r="8" fill="#cd3948"/>
+<rect x="241" y="580" width="188" height="100" rx="12" fill="#f4f8fa" stroke="#f4f8fa" stroke-width="2"/>
+<text x="335" y="617" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#cd3948">2   VDD</text>
+<text x="335" y="653" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#152f46">+5 V</text>
+<path d="M480 302 V455" stroke="#152f46" stroke-width="8" fill="none"/>
+<path d="M480 455 L545 555 V580" stroke="#50667a" stroke-width="3" fill="none"/>
+<circle cx="480" cy="455" r="8" fill="#50667a"/>
+<rect x="451" y="580" width="188" height="100" rx="12" fill="#f4f8fa" stroke="#f4f8fa" stroke-width="2"/>
+<text x="545" y="617" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#50667a">3   GND</text>
+<text x="545" y="653" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#152f46">0 V</text>
+<path d="M560 302 V455" stroke="#152f46" stroke-width="8" fill="none"/>
+<path d="M560 455 L755 555 V580" stroke="#007f76" stroke-width="3" fill="none"/>
+<circle cx="560" cy="455" r="8" fill="#007f76"/>
+<rect x="661" y="580" width="188" height="100" rx="12" fill="#f4f8fa" stroke="#f4f8fa" stroke-width="2"/>
+<text x="755" y="617" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#007f76">4   DIN</text>
+<text x="755" y="653" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#152f46">Data in</text>
+<path d="M288 302 V262 A152 152 0 0 1 592 262 V302 Z" fill="#e1f4f2" stroke="#152f46" stroke-width="4"/>
+<path d="M319 260 Q325 170 410 146" stroke="white" stroke-width="13" fill="none"/>
+<rect x="277" y="294" width="326" height="23" rx="12" fill="#bcdfdb" stroke="#152f46" stroke-width="2"/>
+</svg>

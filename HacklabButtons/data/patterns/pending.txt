@@ -1,0 +1,5 @@
+modi       # Repeat until the next status arrives or an exit is requested.
+allFFFF00  # Prepare yellow on every selected LED.
+sle500     # Show yellow for half a second.
+clr        # Prepare the dark half of the blink.
+sle500     # Stay dark for half a second, then repeat.

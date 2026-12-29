@@ -1,0 +1,3 @@
+mods       # Run once and leave the final color on display.
+allFFFFFF  # Set every LED in the target to white for open house.
+shw        # Display all selected LEDs together.
