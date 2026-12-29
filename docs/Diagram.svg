@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="730" viewBox="0 0 1200 730">
 <rect width="1200" height="730" fill="white"/>
-<text x="600" y="52" text-anchor="middle" font-family="Arial" font-size="34" font-weight="700" fill="#152f46">SJK Hacklab switch panel</text>
+<text x="600" y="52" text-anchor="middle" font-family="Arial" font-size="34" font-weight="700" fill="#152f46"><a href="https://www.seinajokihacklab.com/">Hacklab Seinäjoki</a> switch panel</text>
 <text x="600" y="86" text-anchor="middle" font-family="Arial" font-size="20" font-weight="400" fill="#50667a">ESP8266   /   Two wall switches   /   Three WS2812D-F8 LEDs</text>
 <rect x="40" y="135" width="210" height="145" rx="12" fill="#f4f8fa" stroke="#152f46" stroke-width="2"/>
 <text x="145" y="177" text-anchor="middle" font-family="Arial" font-size="23" font-weight="700" fill="#152f46">DC supply</text>

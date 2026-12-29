@@ -1,7 +1,7 @@
 # SJK Makespace Discord Bot
 
 This project contains the Discord and MQTT side of a small system that reports
-whether someone is in the SJK Hacklab. The system has two parts:
+whether someone is at [Hacklab Seinäjoki](https://www.seinajokihacklab.com/). The system has two parts:
 
 1. An ESP8266 reads a physical switch and publishes its state to MQTT.
 2. This Discord bot subscribes to that MQTT state, shows occupancy and elapsed
@@ -429,7 +429,7 @@ Available scripts are `npm run dev`, `npm run build`, `npm start`, and
 
 ## License
 
-Built at SJK Hacklab. We encourage other labs to adapt this project, share
+Built at [Hacklab Seinäjoki](https://www.seinajokihacklab.com/). We encourage other labs to adapt this project, share
 what they learn, and contribute improvements.
 
 The Discord bot and ESP8266 firmware are licensed under the

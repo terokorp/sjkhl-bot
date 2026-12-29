@@ -1,4 +1,4 @@
-# Is anyone at SJK Hacklab?
+# Is anyone at [Hacklab Seinäjoki](https://www.seinajokihacklab.com/)?
 
 Before making the trip to the lab, members can check Discord to see whether
 someone is there and how long the lab has been occupied. The labels on the
