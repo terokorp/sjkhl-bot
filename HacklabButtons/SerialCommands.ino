@@ -95,6 +95,7 @@ void printSerialHelp() {
   Serial.println(F("AT, AT+HELP, AT+GMR, AT+RST, AT+CAPABILITIES, AT+SHOW"));
   Serial.println(F("AT+WIFISCAN, AT+WIFICONNECT=\"ssid\",\"password\" (connect and save)"));
   Serial.println(F("Boot setup only: AT+CONFIG, AT+SAVE, AT+START"));
+  Serial.println(F("AT+DOWNLOAD=<path> (hex output, use download_data.py)"));
   Serial.println(F("AT+UPLOAD=<path>,<bytes>,<crc32> (boot setup, use upload_data.py)"));
   Serial.println(F("AT+WIFIADD=\"ssid\",\"password\", AT+WIFIREMOVE=<number from AT+SHOW>"));
   Serial.println(F("AT+MQTTHOST=<host>, AT+MQTTPORT=<1-65535>, AT+MQTTROOT=<topic>"));
@@ -157,7 +158,7 @@ bool editSetting(const String& line) {
   return true;
 }
 
-bool uploadAllowed(const String& path) {
+bool transferAllowed(const String& path) {
   if (path == "/cert.pem" || path == "/patterns/README.md") return true;
   if (!path.startsWith("/patterns/") || !path.endsWith(".txt") ||
       path.length() < 15 || path.length() > 46) return false;
@@ -165,6 +166,40 @@ bool uploadAllowed(const String& path) {
     char c = path[i];
     if (!isAlphaNumeric(c) && c != '-' && c != '_') return false;
   }
+  return true;
+}
+
+uint32_t transferCrc(uint32_t crc, uint8_t value) {
+  crc ^= value;
+  for (int bit = 0; bit < 8; ++bit)
+    crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320UL : 0);
+  return crc;
+}
+
+bool downloadFile(const String& path) {
+  if (!littleFsMounted || !transferAllowed(path)) return false;
+  File file = LittleFS.open(path, "r");
+  if (!file || file.isDirectory() || file.size() > 8192) return false;
+  size_t remaining = file.size();
+  Serial.printf("+DOWNLOAD:%u\r\n", (unsigned)remaining);
+  uint32_t crc = 0xffffffff;
+  const char digits[] = "0123456789abcdef";
+  while (remaining) {
+    uint8_t bytes[96];
+    char line[2 * sizeof(bytes) + 1];
+    size_t count = remaining < sizeof(bytes) ? remaining : sizeof(bytes);
+    if (file.read(bytes, count) != count) return false;
+    for (size_t i = 0; i < count; ++i) {
+      crc = transferCrc(crc, bytes[i]);
+      line[2*i] = digits[bytes[i] >> 4];
+      line[2*i+1] = digits[bytes[i] & 15];
+    }
+    line[2*count] = 0;
+    Serial.println(line);
+    remaining -= count;
+    yield();
+  }
+  Serial.printf("+CRC32:%08lx\r\n", (unsigned long)~crc);
   return true;
 }
 
@@ -186,9 +221,7 @@ bool receiveUpload(File& file, size_t remaining, uint32_t expected) {
       char pair[] = {line[2*i], line[2*i+1], 0};
       if (!isHexadecimalDigit(pair[0]) || !isHexadecimalDigit(pair[1])) return false;
       bytes[i] = strtoul(pair, nullptr, 16);
-      crc ^= bytes[i];
-      for (int bit = 0; bit < 8; ++bit)
-        crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320UL : 0);
+      crc = transferCrc(crc, bytes[i]);
     }
     if (file.write(bytes, count) != count) return false;
     remaining -= count;
@@ -201,7 +234,7 @@ bool uploadFile(const String& args) {
   int comma = args.indexOf(',');
   if (!littleFsMounted || comma < 1) return false;
   String path = args.substring(0, comma);
-  if (!uploadAllowed(path)) return false;
+  if (!transferAllowed(path)) return false;
   char* end;
   unsigned long size = strtoul(args.c_str() + comma + 1, &end, 10);
   if (!size || size > 8192 || *end != ',' || strlen(end + 1) != 8) return false;
@@ -253,6 +286,8 @@ bool processATCommand(const String& line, bool bootSetup) {
   } else if (line.startsWith(connectPrefix)) {
     ok = configureWiFi(line.substring(connectPrefix.length()), true);
     start = ok;
+  } else if (line.startsWith("AT+DOWNLOAD=")) {
+    ok = downloadFile(line.substring(12));
   } else if (bootSetup && line.startsWith("AT+UPLOAD=")) {
     ok = uploadFile(line.substring(10));
   } else if (bootSetup && line == "AT+SAVE") {
