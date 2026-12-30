@@ -95,6 +95,7 @@ void printSerialHelp() {
   Serial.println(F("AT, AT+HELP, AT+GMR, AT+RST, AT+CAPABILITIES, AT+SHOW"));
   Serial.println(F("AT+WIFISCAN, AT+WIFICONNECT=\"ssid\",\"password\" (connect and save)"));
   Serial.println(F("Boot setup only: AT+CONFIG, AT+SAVE, AT+START"));
+  Serial.println(F("AT+UPLOAD=<path>,<bytes>,<crc32> (boot setup, use upload_data.py)"));
   Serial.println(F("AT+WIFIADD=\"ssid\",\"password\", AT+WIFIREMOVE=<number from AT+SHOW>"));
   Serial.println(F("AT+MQTTHOST=<host>, AT+MQTTPORT=<1-65535>, AT+MQTTROOT=<topic>"));
   Serial.println(F("AT+MQTTUSER=<name>, AT+MQTTPASSWORD=<password>"));
@@ -156,6 +157,68 @@ bool editSetting(const String& line) {
   return true;
 }
 
+bool uploadAllowed(const String& path) {
+  if (path == "/cert.pem" || path == "/patterns/README.md") return true;
+  if (!path.startsWith("/patterns/") || !path.endsWith(".txt") ||
+      path.length() < 15 || path.length() > 46) return false;
+  for (size_t i = 10; i < path.length() - 4; ++i) {
+    char c = path[i];
+    if (!isAlphaNumeric(c) && c != '-' && c != '_') return false;
+  }
+  return true;
+}
+
+// Acknowledge one hex line at a time to avoid overrunning the UART during flash writes.
+bool receiveUpload(File& file, size_t remaining, uint32_t expected) {
+  uint32_t crc = 0xffffffff;
+  while (remaining) {
+    Serial.println(F("+UPLOAD:READY"));
+    String line;
+    unsigned long started = millis();
+    while (!readSerialLine(line)) {
+      if (millis() - started >= 5000) return false;
+      yield();
+    }
+    uint8_t bytes[96];
+    size_t count = remaining < sizeof(bytes) ? remaining : sizeof(bytes);
+    if (line.length() != count * 2) return false;
+    for (size_t i = 0; i < count; ++i) {
+      char pair[] = {line[2*i], line[2*i+1], 0};
+      if (!isHexadecimalDigit(pair[0]) || !isHexadecimalDigit(pair[1])) return false;
+      bytes[i] = strtoul(pair, nullptr, 16);
+      crc ^= bytes[i];
+      for (int bit = 0; bit < 8; ++bit)
+        crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320UL : 0);
+    }
+    if (file.write(bytes, count) != count) return false;
+    remaining -= count;
+  }
+  file.flush();
+  return !file.getWriteError() && ~crc == expected;
+}
+
+bool uploadFile(const String& args) {
+  int comma = args.indexOf(',');
+  if (!littleFsMounted || comma < 1) return false;
+  String path = args.substring(0, comma);
+  if (!uploadAllowed(path)) return false;
+  char* end;
+  unsigned long size = strtoul(args.c_str() + comma + 1, &end, 10);
+  if (!size || size > 8192 || *end != ',' || strlen(end + 1) != 8) return false;
+  uint32_t expected = strtoul(end + 1, &end, 16);
+  if (*end) return false;
+  if (path.startsWith("/patterns/") && !LittleFS.exists("/patterns") &&
+      !LittleFS.mkdir("/patterns")) return false;
+  const char* temp = "/upload.tmp";
+  File file = LittleFS.open(temp, "w");
+  if (!file) return false;
+  bool ok = receiveUpload(file, size, expected);
+  file.close();
+  if (ok && LittleFS.rename(temp, path)) return true;
+  LittleFS.remove(temp);
+  return false;
+}
+
 // Return true only when boot setup should end.
 bool processATCommand(const String& line, bool bootSetup) {
   const String connectPrefix = "AT+WIFICONNECT=";
@@ -190,6 +253,8 @@ bool processATCommand(const String& line, bool bootSetup) {
   } else if (line.startsWith(connectPrefix)) {
     ok = configureWiFi(line.substring(connectPrefix.length()), true);
     start = ok;
+  } else if (bootSetup && line.startsWith("AT+UPLOAD=")) {
+    ok = uploadFile(line.substring(10));
   } else if (bootSetup && line == "AT+SAVE") {
     ok = saveWiFiCredentials();
   } else if (bootSetup && line == "AT+START") {
